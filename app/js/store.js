@@ -1,34 +1,38 @@
-// Stav appky v localStorage telefónu. Poškodené dáta → čistý štart.
-const KEYS = { age: 'pomfy.age', account: 'pomfy.account', cart: 'pomfy.cart', mode: 'pomfy.mode', orders: 'pomfy.orders' };
+// Stav appky v localStorage, oddelene pre každé vinárstvo (<id>.cart …). Poškodené dáta → čistý štart.
+const FIELDS = ['age', 'account', 'cart', 'mode', 'orders', 'sheetId'];
+const STORAGE_KEY = { age: 'age', account: 'account', cart: 'cart', mode: 'mode', orders: 'orders', sheetId: 'sheet' };
+const STATUSES = ['new', 'preparing', 'ready', 'shipped', 'done'];
 
-function read(key, fallback, check) {
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isOrder = (o) => isObj(o) && typeof o.id === 'string' && STATUSES.includes(o.status) && isObj(o.items)
+  && Array.isArray(o.lines) && isObj(o.fulfilment) && isObj(o.picked) && isObj(o.totals);
+
+const RULES = {
+  age: [false, (v) => v === true],
+  account: [null, (v) => isObj(v) && (v.type === 'person' || v.type === 'company')],
+  cart: [{}, (v) => isObj(v) && Object.values(v).every((q) => Number.isInteger(q) && q > 0)],
+  mode: [null, (v) => v === 'person' || v === 'company'],
+  orders: [[], (v) => Array.isArray(v)],
+  sheetId: ['', (v) => typeof v === 'string'],
+};
+
+function read(key, field) {
+  const [fallback, check] = RULES[field];
   try {
     const v = JSON.parse(localStorage.getItem(key));
-    return check(v) ? v : fallback;
+    if (!check(v)) return structuredClone(fallback);
+    return field === 'orders' ? v.filter(isOrder) : v;
   } catch {
-    return fallback;
+    return structuredClone(fallback);
   }
 }
 
-const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const isOrder = (o) => isObj(o) && typeof o.id === 'string' && isObj(o.items) && isObj(o.slot) && typeof o.slot.date === 'string';
-
-export function loadState() {
-  return {
-    age: read(KEYS.age, false, (v) => v === true),
-    account: read(KEYS.account, null, (v) => isObj(v) && (v.type === 'person' || v.type === 'company')),
-    cart: read(KEYS.cart, {}, (v) => isObj(v) && Object.values(v).every((q) => Number.isInteger(q) && q > 0)),
-    mode: read(KEYS.mode, null, (v) => v === 'person' || v === 'company'),
-    orders: read(KEYS.orders, [], (v) => Array.isArray(v) && v.every(isOrder)),
-  };
+export function loadState(prefix = 'pomfy') {
+  return Object.fromEntries(FIELDS.map((f) => [f, read(`${prefix}.${STORAGE_KEY[f]}`, f)]));
 }
 
-export function saveState(state) {
+export function saveState(state, prefix = 'pomfy') {
   try {
-    localStorage.setItem(KEYS.age, JSON.stringify(state.age));
-    localStorage.setItem(KEYS.account, JSON.stringify(state.account));
-    localStorage.setItem(KEYS.cart, JSON.stringify(state.cart));
-    localStorage.setItem(KEYS.mode, JSON.stringify(state.mode ?? null));
-    localStorage.setItem(KEYS.orders, JSON.stringify(state.orders ?? []));
+    for (const f of FIELDS) localStorage.setItem(`${prefix}.${STORAGE_KEY[f]}`, JSON.stringify(state[f] ?? RULES[f][0]));
   } catch { /* súkromný režim Safari: appka funguje, len si nič nepamätá */ }
 }
