@@ -16,7 +16,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 ROOT = Path(__file__).resolve().parent.parent
 WINERIES = ROOT / "app" / "wineries"
-TEMPLATES = ROOT / "templates"
+TEMPLATES = ROOT / "app" / "templates"
 
 VINA_HEAD = ["ID", "Názov", "Farba", "Sladkosť", "Telo", "Cena", "Pôvodná cena", "Sklad", "Fotka",
              "Krátky popis", "Popis", "K jedlu", "Príležitosť", "Poznámka", "Aktívne", "Odkaz"]

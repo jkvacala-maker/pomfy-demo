@@ -1,32 +1,65 @@
-# Pomfy – ukážka mobilnej appky
+# Vínna appka – ukážka (PWA)
 
-Funkčná ukážka (PWA) pre vinárstvo Martin Pomfy, Vinosady: overenie veku, sprievodca chuťou
-(4 ťuknutia → 3 odporúčané vína), e-shop, registrácia pre osoby aj firmy (−15 %, faktúra),
-košík a objednávka naoko. **Nič sa reálne nepredáva ani neplatí.**
-
-Na začiatku si zákazník vyberie **Pre seba** alebo **Pre firmu**. Firma (reštaurácia, vinotéka) vidí
-objednávku predvyplnenú podľa poslednej, ceny bez DPH, počty po kartónoch (6 ks) a po objednaní si
-**rezervuje termín rozvozu** podľa dní, keď ide auto do jej regiónu (`app/js/delivery.js`).
+Ukážka mobilnej appky pre vinárstva. Prvé vinárstvo je **Martin Pomfy, Vinosady**, druhé
+(vymyslené) **Vinárstvo Nová Hora**, aby bolo vidieť, že appka funguje pre ktorékoľvek vinárstvo.
+**Nič sa reálne nepredáva ani neplatí.** Všetko je uložené len v telefóne, na ktorom appka beží.
 
 **Otvoriť:** https://jkvacala-maker.github.io/pomfy-demo/
-Na telefóne: iPhone → Safari → Zdieľať → *Pridať na plochu*. Android → Chrome → ⋮ → *Inštalovať aplikáciu*.
+· iné vinárstvo: https://jkvacala-maker.github.io/pomfy-demo/?vinarstvo=nova-hora
+Na plochu: iPhone → Safari → Zdieľať → *Pridať na plochu*. Android → Chrome → ⋮ → *Inštalovať aplikáciu*.
+
+## Čo appka vie
+- **Pre seba:** sprievodca chuťou (4 ťuknutia → 3 vína), obchod, košík, **kuriér alebo osobný odber**.
+- **Pre firmu:** ukážková firma bez registrácie, objednávka predvyplnená podľa poslednej, ceny bez DPH,
+  počty po kartónoch, **rezervácia rozvozu** alebo **odber** vo vinárstve.
+- **Sledovanie objednávky** s časovou osou a **upozornenie**, keď víno vyrazí alebo je pripravené na odber
+  (v appke vždy, systémová notifikácia ak ju zákazník povolí).
+- **Vstup pre vinárstvo (admin):** objednávky podľa stavu, zoznam na prípravu s odkliknutím položiek,
+  *Pripravené* → *Odchod na cestu* / *Vyzdvihnuté* → *Doručené*, súčet fliaš na prípravu za deň, správa dát.
+
+## Ukážka na jednom telefóne
+1. Zákazník objedná (Pre seba alebo Pre firmu).
+2. Účet → *Vstup pre vinárstvo* (alebo odkaz na úvodnej obrazovke) → objednávka → odklikať fľaše → *Pripravené* → *Odchod na cestu*.
+3. Späť do appky (záložka *Appka*): zákazník vidí „Vaše víno je na ceste“.
+Admin má aj tlačidlo *Pridať ukážkové objednávky* (firma s rozvozom, osoba s odberom, osoba s kuriérom).
+
+## Dáta vinárstva = Google tabuľka
+Každé vinárstvo má tabuľku so 4 hárkami: **Vina**, **Rozvoz**, **Odber**, **Nastavenia**.
+Šablóny: `app/templates/<id>-tabulka.xlsx` (Pomfy je predvyplnené z e-shopu).
+
+1. Google Drive → *Nový → Nahrať súbor* → šablóna → otvoriť → *Súbor → Uložiť ako tabuľku Google*.
+2. *Zdieľať → Všeobecný prístup → Ktokoľvek s odkazom → Čitateľ*.
+3. V appke: *Vstup pre vinárstvo → Dáta* → vložiť odkaz → *Načítať z tabuľky*.
+   Natrvalo: doplniť `sheetId` do `app/wineries/index.json`.
+
+Appka číta tabuľku pri každom otvorení. Ak je nedostupná, použije zabudované dáta
+(`app/wineries/<id>/*.csv`) a v *Dátach* ukáže dôvod. Chybné riadky vypíše po slovensky
+(„Vína, riadok 5: neznáma farba …“) a ostatné vína fungujú ďalej.
+
+Hodnoty: farba `biele, červené, ružové, perlivé` · sladkosť `suché, polosuché, polosladké` ·
+telo `ľahké, stredné, plné` · k jedlu `ryba, hydina, mäso, syry, zelenina, dezert` ·
+príležitosť `aperitív, večera, oslava, darček, len tak` · dni `po ut st št pi so ne` ·
+sklad prázdny = skladom, 0 = vypredané · aktívne `nie` = skryté.
+
+## Nové vinárstvo
+1. Pridať záznam do `app/wineries/index.json`.
+2. Vytvoriť `app/wineries/<id>/` so 4 CSV (alebo upraviť `tools/export_sheet_template.py` a spustiť ho).
+3. Odkaz pre zákazníkov: `…/pomfy-demo/?vinarstvo=<id>`.
 
 ## Štruktúra
-- `app/` – samotná appka (statické súbory, nasadzujú sa na GitHub Pages)
-- `app/data/products.json` – snapshot vín z pomfy.sk (WooCommerce Store API)
-- `app/data/taste.json` – chuťový profil vín (farba, sladkosť, telo, jedlá) – **na kontrolu technológom**
-- `app/js/recommend.js` – logika odporúčania, `shop.js` – ceny/košík/registrácia
-- `app/js/b2b.js` – firemná objednávka, `delivery.js` – regióny, rozvozové dni, uzávierka, sviatky
-- `tools/fetch_products.py` – obnova snapshotu, `tools/make_icons.py` – ikony
-- `docs/` – návrh a plán
+- `app/js/` – logika bez DOM (prenesie sa do natívnej appky): `catalog` (tabuľka → dáta), `winery` (načítanie),
+  `orders` (stavy objednávky, notifikácie, zoznam na prípravu), `delivery` (rozvoz, odber, sviatky), `shop`, `b2b`,
+  `recommend`, `demo`, `store`. Obrazovky: `app.js` (zákazník), `admin.js` (vinárstvo).
+- `tools/` – `fetch_products.py` (snapshot e-shopu Pomfy), `export_sheet_template.py` (CSV + šablóny), `make_icons.py`.
+- `docs/` – návrhy a plány.
 
-## Aktualizácia vín
+## Testy
 ```
-python tools/fetch_products.py     # nové víno potom doplň do app/data/taste.json
-node --test "tests/*.test.mjs"     # test zlyhá, ak niektorému vínu chýba chuťový profil
+node --test "tests/*.test.mjs"
+for m in welcome company person admin nova; do node tests/smoke/ui-smoke.mjs $m; done
 ```
+Smoke test prejde celé toky (objednávka → admin → notifikácia) so zjednodušeným DOM. Vzhľad treba pozrieť na telefóne.
 
-## Lokálne
-```
-python -m http.server 8090 -d app
-```
+## Ďalší krok (ostré appky)
+Supabase (databáza objednávok a vín, prihlásenie admina, push notifikácie) a natívne appky pre iPhone a Android.
+Stĺpce tabuľky zodpovedajú budúcim tabuľkám v databáze, logika v `app/js/` sa prenesie.

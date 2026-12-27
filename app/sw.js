@@ -1,10 +1,21 @@
 // Všetko network-first (nová verzia hneď po nasadení), cache je záloha pre offline.
-const CACHE = 'pomfy-v3';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/shop.js', 'js/recommend.js', 'js/delivery.js', 'js/b2b.js',
-  'data/products.json', 'data/taste.json', 'img/logo.svg', 'img/icon-192.png', 'manifest.webmanifest'];
+const CACHE = 'vino-v4';
+const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'img/logo.svg', 'img/icon-192.png',
+  ...['app', 'store', 'shop', 'recommend', 'delivery', 'b2b', 'orders', 'catalog', 'winery', 'demo', 'admin'].map((m) => `js/${m}.js`),
+  'wineries/index.json',
+  ...['pomfy', 'nova-hora'].flatMap((w) => ['Vina', 'Rozvoz', 'Odber', 'Nastavenia'].map((s) => `wineries/${w}/${s}.csv`))];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => {
+    const c = list[0];
+    return c ? c.navigate(url).then((w) => w?.focus()) : self.clients.openWindow(url);
+  }));
 });
 
 self.addEventListener('activate', (e) => {

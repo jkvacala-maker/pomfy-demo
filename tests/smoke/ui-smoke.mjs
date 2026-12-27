@@ -1,100 +1,164 @@
-// Smoke: vyrenderuje každú obrazovku so zjednodušeným DOM a hľadá výnimky a "undefined" v HTML.
+// Smoke: vyrenderuje obrazovky so zjednodušeným DOM, prejde celé toky a hľadá výnimky a "undefined"/"NaN" v HTML.
+// Spustenie: node tests/smoke/ui-smoke.mjs [welcome|person|company|admin|nova]
 import { readFileSync } from 'node:fs';
 
+const MODE = process.argv[2] || 'person';
 const els = new Map();
 const el = (id) => {
-  if (!els.has(id)) els.set(id, { id, innerHTML: '', textContent: '', hidden: false, onclick: null, onsubmit: null, onchange: null,
-    classList: { add() {}, remove() {}, toggle() {} }, focus() {}, querySelectorAll: () => [] });
+  if (!els.has(id)) els.set(id, { id, innerHTML: '', textContent: '', hidden: false, disabled: false, onclick: null, onsubmit: null, onchange: null, oninput: null,
+    classList: { add() {}, remove() {}, toggle() {} }, focus() {}, querySelectorAll: () => [], querySelector: () => null, remove() {} });
   return els.get(id);
 };
 const listeners = {};
-globalThis.document = { getElementById: el, querySelectorAll: () => [], body: { classList: { add() {}, remove() {} } } };
-globalThis.location = { hash: '', protocol: 'http:' };
+globalThis.document = {
+  getElementById: el, querySelectorAll: () => [], querySelector: () => null,
+  body: { classList: { add() {}, remove() {} } }, documentElement: { style: { setProperty() {} } },
+};
+globalThis.location = { hash: '', protocol: 'http:', search: MODE === 'nova' ? '?vinarstvo=nova-hora' : '', reload() {} };
 globalThis.window = { scrollTo() {}, addEventListener: (n, f) => { listeners[n] = f; } };
-const mem = new Map([['pomfy.age', 'true'], ['pomfy.cart', JSON.stringify({ 3853: 2, 999: 1 })]]);
-const ACC = process.argv[2] === 'company'
-  ? { type: 'company', name: 'Eva Nová', email: 'eva@firma.sk', companyName: 'Firma s.r.o.', ico: '36123456', dic: '2020123456', icDph: '', address: 'Hlavná 1', city: 'Pezinok', region: 'male-karpaty' }
-  : { type: 'person', name: 'Eva Nová', email: 'eva@x.sk' };
-if (process.argv[2]) mem.set('pomfy.account', JSON.stringify(ACC));
-const MODE = process.argv[2] === 'company' ? 'company' : process.argv[2] === 'welcome' ? null : 'person';
-if (MODE) mem.set('pomfy.mode', JSON.stringify(MODE));
+globalThis.FormData = class { constructor(f) { this.d = f.__data || {}; } entries() { return Object.entries(this.d); } get(k) { return this.d[k]; } };
+const mem = new Map([['pomfy.age', 'true'], ['nova-hora.age', 'true']]);
 globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
-globalThis.fetch = async (u) => ({ json: async () => JSON.parse(readFileSync(new URL(`../../app/${u}`, import.meta.url), 'utf8')) });
+globalThis.fetch = async (u) => {
+  const text = readFileSync(new URL(`../../app/${u}`, import.meta.url), 'utf8');
+  return { ok: true, status: 200, text: async () => text, json: async () => JSON.parse(text) };
+};
+
+const wid = MODE === 'nova' ? 'nova-hora' : 'pomfy';
+const wineIds = readFileSync(new URL(`../../app/wineries/${wid}/Vina.csv`, import.meta.url), 'utf8').split('\n').slice(1).filter(Boolean).map((l) => l.split(',')[0]);
+if (MODE === 'person' || MODE === 'nova') mem.set(`${wid}.mode`, '"person"');
+if (MODE === 'company') mem.set('pomfy.mode', '"company"');
+if (MODE === 'person') {
+  mem.set('pomfy.cart', JSON.stringify({ [wineIds[3]]: 2 }));
+  mem.set('pomfy.account', JSON.stringify({ type: 'person', name: 'Eva Nová', email: 'eva@x.sk' }));
+}
 
 await import('../../app/js/app.js');
-await new Promise((r) => setTimeout(r, 50));
-const products = JSON.parse(readFileSync(new URL('../../app/data/products.json', import.meta.url), 'utf8'));
+await new Promise((r) => setTimeout(r, 80));
 const view = el('view');
 let failed = 0;
+const html = () => view.innerHTML;
+const expect = (label, cond) => { if (!cond) { failed++; console.log('EXPECT FAILED', label); } };
 const go = (hash, label = hash) => {
   location.hash = hash;
-  try { listeners.hashchange(); } catch (e) { failed++; console.log('THROW', label, e.message); return; }
-  if (/undefined|NaN|\[object/.test(view.innerHTML)) { failed++; console.log('BAD HTML', label, view.innerHTML.match(/.{40}(undefined|NaN|\[object).{20}/)?.[0]); }
-  else console.log('ok', label, view.innerHTML.length);
+  try { listeners.hashchange(); } catch (e) { failed++; console.log('THROW', label, e.stack.split('\n').slice(0, 3).join(' | ')); return; }
+  const bad = html().match(/.{40}(undefined|NaN|\[object).{20}/);
+  if (bad) { failed++; console.log('BAD HTML', label, bad[0]); } else console.log('ok', label, html().length);
+  if (process.env.SNAP) console.log('SNAP', label, html().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 700));
 };
-const click = (sel) => view.onclick?.({ target: { closest: (s) => (s === sel.s ? sel.el : null) } });
-const expect = (label, cond) => { if (!cond) { failed++; console.log('EXPECT FAILED', label); } };
+const target = (sel, data = {}) => ({ closest: (s) => (s === sel ? { dataset: data, disabled: false, remove() {} } : null) });
+const click = (sel, data) => view.onclick?.({ target: target(sel, data) });
+const orders = () => JSON.parse(mem.get(`${wid}.orders`) || '[]');
+const submit = (formId, data) => el(formId).onsubmit({ preventDefault() {}, target: { __data: data, querySelectorAll: () => Object.entries(data).filter(([k]) => k !== 'pay').map(([, v]) => ({ value: v, closest: () => ({ classList: { toggle() {} } }) })) } });
 
-if (MODE === null) {
+async function adminProcess(id, kind) {
+  const find = () => orders().find((o) => o.id === id);
+  go(`#/admin/obj/${id}`, 'admin detail');
+  expect('admin detail has checklist', html().includes('class="checklist"') && html().includes('Pripraviť'));
+  await click('[data-next]');
+  expect('cannot mark ready before picking', find().status === 'new');
+  for (const l of find().lines) await click('[data-pick]', { pick: String(l.id) });
+  expect('picking moves to preparing', find().status === 'preparing');
+  await click('[data-next]');
+  expect('ready after picking all', find().status === 'ready');
+  if (kind !== 'pickup') {
+    await click('[data-next]');
+    expect('shipped', find().status === 'shipped');
+  }
+}
+
+if (MODE === 'welcome') {
   go('#/', 'welcome');
-  expect('welcome shown', view.innerHTML.includes('Ako u nás nakupujete?'));
-  click({ s: '[data-mode]', el: { dataset: { mode: 'company' } } });
+  expect('welcome shown', html().includes('Ako u nás nakupujete?') && html().includes('Vstup pre vinárstvo'));
+  click('[data-mode]', { mode: 'company' });
   expect('company goes straight to order', location.hash === '#/firma');
   expect('demo company saved', JSON.parse(mem.get('pomfy.account')).companyName === 'Pomfy Demo s.r.o.');
-  expect('demo order saved', JSON.parse(mem.get('pomfy.orders')).length === 1);
-  go('#/firma', 'demo firma home');
-  expect('demo home prefilled', view.innerHTML.includes('demo účet') && view.innerHTML.includes('naposledy 12 ks') && view.innerHTML.includes('Zopakovať'));
-  go('#/firma/termin', 'demo booking');
-  expect('demo booking to Vinosady', view.innerHTML.includes('Pezinská 7, Vinosady'));
-  go('#/ucet', 'demo account');
-  expect('demo account label', view.innerHTML.includes('Ukážkový firemný účet'));
-  console.log(failed ? `FAILED ${failed}` : 'SMOKE PASS');
-  process.exit(failed ? 1 : 0);
+  expect('demo order saved', orders().length === 1 && orders()[0].status === 'done');
 }
 
-if (MODE === 'company') {
-  go('#/', 'company root -> firma');
-  expect('firma home', view.innerHTML.includes('Firemná objednávka') && view.innerHTML.includes('bez DPH'));
-  expect('first order hint', view.innerHTML.includes('Prvá objednávka'));
-  const id = String(products[1].id);
-  click({ s: '[data-step]', el: { dataset: { id, step: '1' } } });
-  click({ s: '[data-step]', el: { dataset: { id, step: '1' } } });
-  view.oninput({ target: { dataset: { qty: String(products[3].id) }, value: 'abc', closest: () => null } });
-  view.oninput({ target: { dataset: { qty: String(products[4].id) }, value: '7', closest: () => null } });
-  expect('bar shows 19 bottles', el('obBottles').textContent === '19 fliaš');
-  go('#/firma/termin');
-  expect('booking shows days', view.innerHTML.includes('class="day is-on"') && view.innerHTML.includes('Kedy vám víno privezieme?'));
-  expect('booking has only Wednesdays for male-karpaty', !/<small>(po|ut|št|pi)<\/small><strong>/.test(view.innerHTML));
-  click({ s: '[data-confirm]', el: {} });
-  expect('went to hotovo', location.hash.startsWith('#/firma/hotovo/'));
-  go(location.hash, 'hotovo');
-  expect('confirmation text', view.innerHTML.includes('Zavezieme v stredu') && view.innerHTML.includes('Hlavná 1, Pezinok'));
-  expect('order saved', JSON.parse(mem.get('pomfy.orders')).length === 1);
-  go('#/firma/rozvozy');
-  expect('delivery listed', view.innerHTML.includes('Naplánované'));
-  click({ s: '[data-again]', el: { dataset: { again: JSON.parse(mem.get('pomfy.orders'))[0].id } } });
-  go('#/firma', 'firma after repeat');
-  expect('prefilled from last order', view.innerHTML.includes('naposledy 12 ks') && view.innerHTML.includes('Vaše vína'));
-  go('#/kosik', 'company kosik -> firma');
-  expect('kosik redirects to firma', view.innerHTML.includes('Firemná objednávka'));
+if (MODE === 'company' || MODE === 'welcome') {
+  go('#/firma', 'firma home');
+  expect('firma home prefilled', html().includes('demo účet') && html().includes('naposledy 12 ks') && html().includes('Zopakovať'));
+  go('#/firma/termin', 'booking');
+  expect('booking delivery', html().includes('Kedy vám víno privezieme?') && html().includes('class="day is-on"'));
+  click('[data-fulfil]', { fulfil: 'pickup' });
+  expect('booking pickup', html().includes('Kedy si víno vyzdvihnete?') && html().includes('Pezinská 7'));
+  click('[data-fulfil]', { fulfil: 'delivery' });
+  click('[data-confirm]');
+  expect('went to hotovo', location.hash.startsWith('#/hotovo/'));
+  go(location.hash, 'hotovo firm');
+  expect('confirmation text', html().includes('Zavezieme v stredu') && html().includes('Sledovať objednávku'));
+  const id = orders()[0].id;
+  go(`#/stav/${id}`, 'status page');
+  expect('status timeline', html().includes('class="timeline"') && html().includes('Na ceste'));
+  await adminProcess(id, 'delivery');
+  go('#/firma', 'firma after shipped');
+  expect('customer sees on-the-way banner', html().includes('Vaše víno je na ceste'));
+  go('#/firma', 'firma again');
+  expect('banner shown only once', !html().includes('class="notice"'));
+  go('#/firma/rozvozy', 'company orders');
+  expect('orders list', html().includes('Na ceste'));
+  for (const w of wineIds) go(`#/vino/${w}`, `company detail ${w}`);
+  go('#/obchod');
 }
 
-go('#/');
-go('#/chut');
-for (const v of [0, 0, 2, 0]) click({ s: '.option', el: { dataset: { i: String(v) } } });
-go('#/vysledok', 'vysledok after quiz');
-go('#/obchod');
-go('#/obchod?farba=cervene&sladkost=semisweet', 'obchod empty combo');
-go('#/obchod?farba=biele&zoradit=cena-desc');
-for (const p of products) go(`#/vino/${p.slug}`);
-go('#/vino/neexistuje');
-go('#/kosik');
-if (MODE !== 'company' && !view.innerHTML.includes('class="line"')) { failed++; console.log('cart empty'); }
-go('#/ucet');
-go('#/ucet?dalej=objednavka');
-go('#/objednavka');
-console.log('  objednavka redirect ->', location.hash);
-if (!process.argv[2] && location.hash !== '#/ucet?dalej=objednavka') { failed++; console.log('guest not sent to registration'); }
-go('#/hotovo/PMF-123');
+if (MODE === 'person') {
+  go('#/');
+  go('#/chut');
+  for (const v of [0, 0, 2, 0]) view.onclick?.({ target: { closest: (s) => (s === '.option' ? { dataset: { i: String(v) } } : null) } });
+  go('#/vysledok', 'vysledok');
+  expect('results', html().includes('Toto ti bude chutiť'));
+  go('#/obchod');
+  go('#/obchod?farba=cervene&sladkost=semisweet', 'obchod empty combo');
+  for (const w of wineIds) go(`#/vino/${w}`, `detail ${w}`);
+  go('#/vino/neexistuje');
+  go('#/kosik');
+  expect('cart has line', html().includes('class="line"'));
+  go('#/objednavka', 'checkout courier');
+  expect('checkout offers pickup', html().includes('Osobný odber'));
+  submit('co', { street: 'Kvetná 2', zip: '91701', city: 'Trnava', phone: '0900111222', pay: 'card' });
+  expect('courier order placed', orders().length === 1 && orders()[0].fulfilment.type === 'courier');
+  go(location.hash, 'hotovo courier');
+  expect('courier text', html().includes('Kuriér doručí'));
+  go(`#/vino/${wineIds[1]}`);
+  click('[data-add]');
+  go('#/objednavka', 'checkout pickup');
+  click('[data-fulfil]', { fulfil: 'pickup' });
+  expect('pickup days', html().includes('class="day is-on"') && html().includes('Pezinská 7'));
+  submit('co', { phone: '0900111222', pay: 'cod' });
+  expect('pickup order placed', orders()[0].fulfilment.type === 'pickup' && orders()[0].totals.shipping === 0);
+  const pid = orders()[0].id;
+  await adminProcess(pid, 'pickup');
+  go('#/', 'home after ready');
+  expect('pickup-ready banner', html().includes('pripravené na vyzdvihnutie'));
+  go('#/ucet');
+  expect('my orders listed', html().includes('Moje objednávky') && html().includes(pid));
+}
+
+if (MODE === 'admin') {
+  go('#/admin', 'admin empty');
+  expect('admin empty state', html().includes('Žiadne aktívne objednávky'));
+  click('[data-demo]');
+  expect('demo inbox added', orders().length === 3);
+  go('#/admin', 'admin list');
+  expect('admin list', html().includes('Bistro Pod Lipou') && html().includes('Osobný odber') && html().includes('Kuriér'));
+  go('#/admin?filter=new', 'admin filter');
+  go('#/admin/priprava', 'pick list');
+  expect('pick list totals', html().includes('class="prep"'));
+  go('#/admin/data', 'data screen');
+  expect('data screen', html().includes('Zabudované dáta') && html().includes('Tabuľka je bez chýb') && html().includes('pomfy-tabulka.xlsx'));
+  for (const o of orders()) await adminProcess(o.id, o.fulfilment.type === 'pickup' ? 'pickup' : 'x');
+  go('#/admin?filter=done', 'admin done filter');
+}
+
+if (MODE === 'nova') {
+  go('#/', 'nova welcome');
+  expect('nova branding', html().includes('Nová Hora'));
+  go('#/obchod');
+  expect('svg bottle placeholder', html().includes('data:image/svg+xml'));
+  for (const w of wineIds) go(`#/vino/${w}`, `nova detail ${w}`);
+  go('#/kosik');
+}
+
 console.log(failed ? `FAILED ${failed}` : 'SMOKE PASS');
 process.exit(failed ? 1 : 0);
