@@ -7,7 +7,7 @@ const wines = [
   { id: 2, slug: 'b', price: 3000 },
 ];
 const person = { type: 'person', name: 'Eva', email: 'eva@example.sk' };
-const company = { type: 'company', name: 'Eva', email: 'eva@firma.sk', companyName: 'Firma s.r.o.', ico: '36123456', dic: '2020123456' };
+const company = { type: 'company', name: 'Eva', email: 'eva@firma.sk', companyName: 'Firma s.r.o.', ico: '36123456', dic: '2020123456', address: 'Hlavná 1', city: 'Pezinok', region: 'male-karpaty' };
 
 test('company price is 15 % off, rounded to cents', () => {
   assert.equal(unitPrice(wines[0], person), 1105);
@@ -49,6 +49,9 @@ test('account validation', () => {
   assert.ok(validateAccount({ ...person, name: ' ' }).errors.name);
   assert.ok(validateAccount({ ...company, companyName: '' }).errors.companyName);
   assert.ok(validateAccount({ ...company, dic: '12' }).errors.dic);
+  assert.ok(validateAccount({ ...company, address: '' }).errors.address);
+  assert.ok(validateAccount({ ...company, city: ' ' }).errors.city);
+  assert.equal(validateAccount({ ...person, address: '' }).ok, true);
   assert.equal(validateAccount({ ...company, icDph: 'SK2020123456' }).ok, true);
   assert.ok(validateAccount({ ...company, icDph: 'CZ1' }).errors.icDph);
 });

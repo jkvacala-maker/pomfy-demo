@@ -36,6 +36,8 @@ export function validateAccount(data) {
     if (!String(data.companyName ?? '').trim()) errors.companyName = 'Zadaj názov firmy.';
     if (!/^\d{8}$/.test(digits(data.ico))) errors.ico = 'IČO má 8 číslic.';
     if (!/^\d{10}$/.test(digits(data.dic))) errors.dic = 'DIČ má 10 číslic.';
+    if (!String(data.address ?? '').trim()) errors.address = 'Zadaj adresu prevádzky.';
+    if (!String(data.city ?? '').trim()) errors.city = 'Zadaj mesto.';
     const icDph = digits(data.icDph).toUpperCase();
     if (icDph && !/^SK\d{10}$/.test(icDph)) errors.icDph = 'IČ DPH je v tvare SK + 10 číslic.';
   }
