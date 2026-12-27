@@ -1,6 +1,6 @@
 // Ceny, košík a validácia účtu. Všetky sumy v centoch.
 
-const DEFAULTS = { companyDiscount: 0.15, shipping: 490, freeFrom: 7000 };
+const DEFAULTS = { companyDiscount: 0, shipping: 490, freeFrom: 7000 };
 export const pricing = { ...DEFAULTS };
 /** Nastavenia vinárstva (z tabuľky). Prázdny objekt vráti predvolené hodnoty. */
 export function configurePricing(cfg = {}) {
@@ -21,7 +21,7 @@ export function customerKey(c) {
   return `mail:${String(c.email ?? '').trim().toLowerCase()}`;
 }
 
-/** Individuálna zľava odberateľa nahrádza všeobecnú firemnú zľavu; osoby bez zľavy majú 0. */
+/** Individuálna zľava odberateľa; inak štandard (firemná zľava z Nastavení, predvolene 0 %), osoby 0. */
 export function discountRate(account, discounts = {}) {
   if (!account) return 0;
   const k = customerKey(account);

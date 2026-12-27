@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createOrder, togglePicked, allPicked, advance, nextAction, statusLabel, notificationFor, pickList, makeOrderId, isOpen } from '../app/js/orders.js';
+import { createOrder, togglePicked, allPicked, advance, nextAction, statusLabel, notificationFor, pickList, makeOrderId, isOpen, dailySummary, sumDays } from '../app/js/orders.js';
 
 const wines = [
   { id: 'a', name: 'Rizling', price: 1000, inStock: true },
@@ -29,9 +29,9 @@ test('createOrder snapshots lines and totals', () => {
   assert.equal(small.totals.shipping, 490);
   assert.equal(mk(person, { type: 'pickup', date: '2027-01-09', window: '9:00 – 12:00' }, { a: 1 }).totals.shipping, 0);
   const c = mk(company, { type: 'delivery', date: '2027-01-06', window: '8:00 – 11:00' });
-  assert.equal(c.totals.gross, 6 * 850 + 2 * 1700);
+  assert.equal(c.totals.gross, 6 * 1000 + 2 * 2000);
   assert.equal(c.totals.net + c.totals.vat, c.totals.gross);
-  assert.equal(c.totals.discountRate, 0.15);
+  assert.equal(c.totals.discountRate, 0);
   const vip = createOrder({ id: 'T-9', account: person, items: { a: 6 }, wines, fulfilment: { type: 'courier' }, now, rate: 0.25 });
   assert.equal(vip.totals.discount, 1500);
   assert.equal(vip.totals.gross, 4500 + 490);
@@ -107,4 +107,19 @@ test('pickList sums open orders by wine', () => {
   assert.deepEqual(list.map((x) => [x.id, x.qty, x.orders]), [['a', 9, 2], ['b', 2, 1]]);
   assert.deepEqual(pickList([o1, o2], '2027-01-09').map((x) => [x.id, x.qty]), [['a', 3]]);
   assert.equal(isOpen(done), false);
+});
+
+test('dailySummary counts orders, bottles and gross per order day, newest first, zero days included', () => {
+  const at = (d, h) => new Date(2027, 0, d, h);
+  const o1 = createOrder({ id: 'D-1', account: person, items: { a: 6 }, wines, fulfilment: { type: 'pickup' }, now: at(4, 8) });
+  const o2 = createOrder({ id: 'D-2', account: person, items: { b: 2 }, wines, fulfilment: { type: 'pickup' }, now: at(4, 23) });
+  const o3 = createOrder({ id: 'D-3', account: person, items: { a: 1 }, wines, fulfilment: { type: 'pickup' }, now: at(2, 10) });
+  const old = createOrder({ id: 'D-4', account: person, items: { a: 1 }, wines, fulfilment: { type: 'pickup' }, now: at(1, 10) });
+  const rows = dailySummary([o1, o2, o3, { ...old, status: 'done' }], now, 3);
+  assert.deepEqual(rows.map((r) => r.date), ['2027-01-04', '2027-01-03', '2027-01-02']);
+  assert.deepEqual(rows[0], { date: '2027-01-04', orders: 2, bottles: 8, gross: 10000 });
+  assert.deepEqual(rows[1], { date: '2027-01-03', orders: 0, bottles: 0, gross: 0 });
+  assert.equal(rows[2].orders, 1);
+  assert.deepEqual(sumDays(rows), { orders: 3, bottles: 9, gross: 11000 });
+  assert.equal(dailySummary([], now, 7).length, 7);
 });

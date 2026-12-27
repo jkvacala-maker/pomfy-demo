@@ -173,12 +173,19 @@ if (MODE === 'app-vinarstvo') {
   expect('admin app redirects to admin', location.hash === '#/admin');
   go('#/admin');
   expect('admin app has no Appka tab', !el('tabs').innerHTML.includes('Appka') && el('tabs').innerHTML.includes('Odberatelia'));
+  go('#/admin/prehlad', 'overview empty');
+  expect('overview empty', html().includes('<strong>0</strong>') && html().includes('Po dňoch'));
   go('#/admin/odberatelia', 'customers empty');
   expect('customers empty state', html().includes('Zatiaľ žiadni odberatelia'));
   go('#/admin');
   click('[data-demo]');
   go('#/admin/odberatelia', 'customers');
-  expect('customers listed', html().includes('Bistro Pod Lipou') && html().includes('Eva Nováková') && html().includes('Štandard 15 %'));
+  expect('customers listed', html().includes('Bistro Pod Lipou') && html().includes('Eva Nováková') && html().includes('Štandard 0 %'));
+  go('#/admin/prehlad', 'overview');
+  expect('overview tab active', el('tabs').innerHTML.includes('Prehľad'));
+  // ukážkové: 2 objednávky dnes, 1 včera
+  expect('overview shows today', html().includes('objednávok dnes') && html().includes('<strong>2</strong>') && html().includes('3 obj.') && html().includes('Včera'));
+  go('#/admin/odberatelia', 'customers again');
   click('[data-rate]', { key: 'ico:87654321', rate: '0.25' });
   expect('discount saved', JSON.parse(mem.get('pomfy.discounts'))['ico:87654321'] === 0.25);
   expect('discount shown', html().includes('−25 %'));

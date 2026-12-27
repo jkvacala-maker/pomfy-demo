@@ -118,7 +118,7 @@ const logoHtml = () => (W.settings.logo ? `<img src="${esc(W.settings.logo)}" al
 const TABS = {
   person: [['home', '#/', '🏠', 'Domov'], ['chut', '#/chut', '✨', 'Chuť'], ['obchod', '#/obchod', '🍇', 'Obchod'], ['kosik', '#/kosik', '🛒', 'Košík'], ['ucet', '#/ucet', '👤', 'Účet']],
   company: [['firma', '#/firma', '📋', 'Objednať'], ['obchod', '#/obchod', '🍇', 'Vína'], ['rozvozy', '#/firma/rozvozy', '🚚', 'Objednávky'], ['ucet', '#/ucet', '🏢', 'Účet']],
-  admin: [['admin', '#/admin', '📥', 'Objednávky'], ['priprava', '#/admin/priprava', '🧺', 'Príprava'], ['odberatelia', '#/admin/odberatelia', '👥', 'Odberatelia'], ['data', '#/admin/data', '🗂️', 'Dáta'], ['appka', '#/', '↩️', 'Appka']],
+  admin: [['admin', '#/admin', '📥', 'Objednávky'], ['prehlad', '#/admin/prehlad', '📊', 'Prehľad'], ['priprava', '#/admin/priprava', '🧺', 'Príprava'], ['odberatelia', '#/admin/odberatelia', '👥', 'Odberatelia'], ['data', '#/admin/data', '🗂️', 'Dáta'], ['appka', '#/', '↩️', 'Appka']],
 };
 let tabSet = 'person';
 
@@ -129,6 +129,7 @@ function updateChrome() {
     `<a href="${href}" data-tab="${id}" class="${id === activeTab ? 'is-active' : ''}"><span>${icon}${id === 'kosik' ? '<b id="cartCount" hidden></b>' : ''}${id === 'admin' ? '<b id="adminCount" hidden></b>' : ''}</span>${label}</a>`).join('');
   nav.classList.toggle('is-4', tabs.length === 4);
   nav.classList.toggle('is-5', tabs.length === 5);
+  nav.classList.toggle('is-6', tabs.length === 6);
   const count = Object.values(state.cart).reduce((a, b) => a + b, 0);
   const badge = document.getElementById('cartCount');
   if (badge) { badge.hidden = count === 0; badge.textContent = count; }
@@ -226,7 +227,7 @@ function home() {
       ${cats.map((c) => `<a class="cat" href="#/obchod?farba=${c.id}"><span>${c.emoji}</span><strong>${c.label}</strong><small>${esc(c.list.slice(0, 2).map((w) => shortName(w.name).replace(/\s\d{4}.*$/, '')).join(', '))}</small></a>`).join('')}
     </div>
     ${myRate() ? `<div class="hint hint--gold">Vaša zľava ${ratePct(myRate())} % sa uplatní automaticky v košíku.</div>` : ''}
-    ${APP ? '' : `<a class="box" href="#/vitaj" style="display:block;text-decoration:none;color:inherit"><strong>Nakupujete pre firmu?</strong><p>Firemné ceny −${pct()} %, faktúra a rozvoz naším autom. →</p></a>`}
+    ${APP ? '' : `<a class="box" href="#/vitaj" style="display:block;text-decoration:none;color:inherit"><strong>Nakupujete pre firmu?</strong><p>${pct() ? `Firemné ceny −${pct()} %, faktúra` : 'Objednávky po kartónoch, faktúra na IČO'} a rozvoz naším autom. →</p></a>`}
     ${W.settings.about ? `<div class="story"><div class="eyebrow">${esc(W.settings.name)}</div><p>${esc(W.settings.about)}</p></div>` : ''}`;
 }
 
@@ -661,7 +662,7 @@ function account(params) {
       <button type="button" class="${!company ? 'is-on' : ''}" data-type="person">Súkromná osoba</button>
       <button type="button" class="${company ? 'is-on' : ''}" data-type="company">Firma</button>
     </div>
-    ${company ? `<div class="hint hint--gold">Firmy majú ceny −${pct()} % a faktúru na IČO.</div>` : ''}
+    ${company ? `<div class="hint hint--gold">${pct() ? `Firmy majú ceny −${pct()} % a faktúru na IČO.` : 'Firmy dostávajú faktúru na IČO a rozvoz naším autom.'}</div>` : ''}
     <form id="acc" novalidate>
       ${field('name', company ? 'Kontaktná osoba' : 'Meno a priezvisko', a.name, errors.name, 'autocomplete="name"')}
       ${field('email', 'E-mail', a.email, errors.email, 'type="email" autocomplete="email" inputmode="email"')}
@@ -702,7 +703,7 @@ function account(params) {
     state.mode = data.type === 'company' ? 'company' : 'person';
     accountDraft = null;
     save();
-    toast(wasEditing ? 'Údaje uložené' : data.type === 'company' ? 'Vitajte! Firemné ceny sú aktívne.' : 'Vitaj!');
+    toast(wasEditing ? 'Údaje uložené' : data.type === 'company' ? 'Vitajte! Firemný účet je aktívny.' : 'Vitaj!');
     go(next ? `#/${next}` : !wasEditing && data.type === 'company' ? '#/firma' : '#/ucet');
   };
 }
@@ -780,7 +781,7 @@ function firmaHome() {
       <div class="eyebrow">Firemná objednávka${a.demo ? ' · demo účet' : ''}</div>
       <h1>${esc(a.companyName)}</h1>
       <p>${esc(a.city || '')} · rozvoz ${region.days.map((d) => DAY_SHORT[d]).join(' a ')}, objednávky do ${W.settings.cutoffHour}:00 deň vopred</p>
-      <span class="bhero__disc">Vaša zľava ${ratePct(myRate())} % na celú objednávku</span>
+      ${myRate() ? `<span class="bhero__disc">Vaša zľava ${ratePct(myRate())} % na celú objednávku</span>` : ''}
       ${next ? `<a class="bhero__next" href="#/stav/${esc(next.id)}">${FULFIL_ICON[next.fulfilment.type]} ${esc(statusLabel(next))}: <strong>${formatWhen(next.fulfilment.date)}</strong>, ${esc(next.fulfilment.window)}</a>` : ''}
       ${last ? `<div class="bhero__last"><span>Posledná objednávka<br><strong>${bottlesText(last.totals.bottles)} · ${last.fulfilment.date ? formatDay(last.fulfilment.date) : ''}</strong></span><button class="btn btn--gold" data-repeat>Zopakovať</button></div>` : ''}
     </section>
@@ -911,7 +912,7 @@ function route() {
   if (APP && APP !== 'vinarstvo' && page === 'admin') { location.href = `${appUrl('vinarstvo')}#/admin`; return; }
   if (page === 'admin') {
     tabSet = 'admin';
-    activeTab = { priprava: 'priprava', data: 'data', odberatelia: 'odberatelia' }[arg] || 'admin';
+    activeTab = { prehlad: 'prehlad', priprava: 'priprava', data: 'data', odberatelia: 'odberatelia' }[arg] || 'admin';
     updateChrome();
     renderAdmin(adminCtx(), parts.slice(1), params);
     window.scrollTo(0, 0);

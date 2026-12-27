@@ -10,7 +10,8 @@ const wines = [
 ];
 
 test('net price is company gross without 23 % VAT', () => {
-  assert.equal(netPrice(wines[0], company), Math.round(Math.round(1230 * 0.85) * 100 / 123));
+  assert.equal(netPrice(wines[0], company), Math.round(1230 * 100 / 123));
+  assert.equal(netPrice(wines[0], company, 0.15), Math.round(Math.round(1230 * 0.85) * 100 / 123));
 });
 
 test('clampQty handles junk', () => {
@@ -44,8 +45,9 @@ test('orderTotals', () => {
   assert.equal(t.net + t.vat, t.gross);
   const list = 12 * 1230 + 6 * 1000;
   assert.equal(t.listGross, list);
-  assert.equal(t.discount, Math.round(list * 0.15));
-  assert.equal(t.gross, list - Math.round(list * 0.15));
+  assert.equal(t.discount, 0);
+  assert.equal(t.gross, list);
+  assert.equal(orderTotals({ 1: 12, 3: 6 }, wines, company, 0.15).gross, list - Math.round(list * 0.15));
   assert.equal(orderTotals({ 1: 6 }, wines, company, 0.5).gross, 3690);
 });
 

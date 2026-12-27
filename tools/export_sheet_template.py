@@ -71,7 +71,7 @@ POMFY = {
         ["logo", "img/logo.svg", "Odkaz na logo (biele logo na tmavom pozadí). Prázdne = názov textom"],
         ["farba_hlavna", "#4a1626", "Hlavná farba (hex)"],
         ["farba_akcent", "#b08d57", "Doplnková farba (hex)"],
-        ["firemna_zlava", "15", "Zľava pre firmy v %"],
+        ["firemna_zlava", "0", "Štandardná zľava pre firmy v % (0 = bez zľavy; individuálnu nastavíš v admine)"],
         ["doprava", "4,90", "Cena kuriéra pre súkromné osoby v €"],
         ["doprava_zadarmo_od", "70", "Doprava zadarmo od sumy v €"],
         ["uzavierka", "14", "Hodina uzávierky deň pred rozvozom"],
@@ -96,7 +96,7 @@ NOVA_HORA = {
         ["popis", "Rodinné vinárstvo (ukážka). Vymyslené vinárstvo, aby bolo vidieť, že appka funguje pre ktorékoľvek vinárstvo.", ""],
         ["adresa", "Vinohradnícka 1", ""], ["mesto", "Nová Hora", ""], ["telefon", "", ""], ["email", "", ""], ["logo", "", ""],
         ["farba_hlavna", "#24402e", ""], ["farba_akcent", "#c9a227", ""],
-        ["firemna_zlava", "10", ""], ["doprava", "3,90", ""], ["doprava_zadarmo_od", "50", ""],
+        ["firemna_zlava", "0", ""], ["doprava", "3,90", ""], ["doprava_zadarmo_od", "50", ""],
         ["uzavierka", "12", ""], ["predpona_objednavky", "NH", ""],
     ],
 }

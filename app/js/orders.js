@@ -133,3 +133,25 @@ export function pickList(orders, date) {
   }
   return [...map.values()].sort((a, b) => b.qty - a.qty);
 }
+
+/** Denný prehľad: objednávky, fľaše a suma s DPH podľa dňa objednania, od dneška dozadu, aj dni bez objednávok. */
+export function dailySummary(orders, now, days = 14) {
+  const rows = [];
+  const index = new Map();
+  for (let i = 0; i < days; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const row = { date: isoDate(d), orders: 0, bottles: 0, gross: 0 };
+    rows.push(row);
+    index.set(row.date, row);
+  }
+  for (const o of orders) {
+    const row = index.get(isoDate(new Date(o.createdAt)));
+    if (!row) continue;
+    row.orders += 1;
+    row.bottles += o.totals.bottles;
+    row.gross += o.totals.gross;
+  }
+  return rows;
+}
+
+export const sumDays = (rows) => rows.reduce((s, r) => ({ orders: s.orders + r.orders, bottles: s.bottles + r.bottles, gross: s.gross + r.gross }), { orders: 0, bottles: 0, gross: 0 });

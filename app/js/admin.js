@@ -1,5 +1,5 @@
 // Admin vinárstva: objednávky na prípravu, odkliknutie položiek, odoslanie, súhrn na prípravu, zdroj dát.
-import { advance, isOpen, nextAction, pickList, statusLabel, togglePicked } from './orders.js';
+import { advance, dailySummary, isOpen, nextAction, pickList, statusLabel, sumDays, togglePicked } from './orders.js';
 import { formatDay, isoDate } from './delivery.js';
 import { demoInbox } from './demo.js';
 import { extractSheetId, sheetUrl } from './winery.js';
@@ -23,6 +23,7 @@ export function renderAdmin(ctx, parts, params) {
   if (page === 'priprava') return prepList(ctx, params);
   if (page === 'data') return dataScreen(ctx);
   if (page === 'odberatelia') return customers(ctx);
+  if (page === 'prehlad') return overview(ctx);
   return inbox(ctx, params);
 }
 
@@ -247,7 +248,7 @@ function customers(ctx) {
   view.innerHTML = `
     <div class="eyebrow">Admin · ${esc(ctx.W.settings.shortName)}</div>
     <h1>Odberatelia</h1>
-    <p class="muted">Zľava sa odberateľovi uplatní automaticky v košíku na celú objednávku. Nahrádza všeobecnú firemnú zľavu ${label(pricing.companyDiscount)}.</p>
+    <p class="muted">Štandard je ${label(pricing.companyDiscount)}. Zvolená zľava sa odberateľovi uplatní automaticky v košíku na celú objednávku.</p>
     ${list.length ? list.map((c) => {
       const company = c.customer.type === 'company';
       const custom = Object.hasOwn(state.discounts, c.key);
@@ -261,7 +262,7 @@ function customers(ctx) {
         </div>
         <div class="cust__stats"><span><b>${c.orders}</b> obj.</span><span><b>${c.bottles}</b> fliaš</span><span><b>${formatPrice(c.gross)}</b></span><span>naposledy ${d.getDate()}. ${d.getMonth() + 1}.</span></div>
         <div class="cust__chips">
-          <button class="chip ${!custom ? 'is-on' : ''}" data-key="${esc(c.key)}" data-rate="std">${company ? `Štandard ${label(pricing.companyDiscount)}` : 'Bez zľavy'}</button>
+          <button class="chip ${!custom ? 'is-on' : ''}" data-key="${esc(c.key)}" data-rate="std">Štandard ${label(company ? pricing.companyDiscount : 0)}</button>
           ${DISCOUNT_OPTIONS.map((r) => `<button class="chip ${custom && state.discounts[c.key] === r ? 'is-on' : ''}" data-key="${esc(c.key)}" data-rate="${r}">${label(r)}</button>`).join('')}
         </div>
       </article>`;
@@ -278,4 +279,43 @@ function customers(ctx) {
     ctx.toast(b.dataset.rate === 'std' ? `${name}: štandardné ceny` : `${name}: zľava ${label(Number(b.dataset.rate))} na každú objednávku`);
     customers(ctx);
   };
+}
+
+function overview(ctx) {
+  const { view, state, esc, formatPrice, bottlesText } = ctx;
+  const now = new Date();
+  const month = dailySummary(state.orders, now, 30);
+  const rows = month.slice(0, 14);
+  const today = month[0];
+  const yesterday = month[1];
+  const week = sumDays(month.slice(0, 7));
+  const all = sumDays(month);
+  const max = Math.max(1, ...rows.map((r) => r.gross));
+  const dayName = (r, i) => (i === 0 ? 'Dnes' : i === 1 ? 'Včera' : formatDay(r.date));
+  const avg = (p) => (p.orders ? formatPrice(Math.round(p.gross / p.orders)) : '–');
+  const trend = today.gross && yesterday.gross ? Math.round(((today.gross - yesterday.gross) / yesterday.gross) * 100) : null;
+  const period = (title, p) => `<div class="kpi"><small>${title}</small>
+      <strong>${formatPrice(p.gross)}</strong>
+      <span>${p.orders} obj. · ${bottlesText(p.bottles)} · Ø ${avg(p)}</span></div>`;
+  view.innerHTML = `
+    <section class="ahero">
+      <div class="eyebrow">Admin · ${esc(ctx.W.settings.shortName)}</div>
+      <h1>Prehľad</h1>
+      <div class="astats astats--3">
+        <div><strong>${today.orders}</strong><small>objednávok dnes</small></div>
+        <div><strong>${today.bottles}</strong><small>fliaš dnes</small></div>
+        <div><strong>${formatPrice(today.gross).replace(' €', '')}</strong><small>€ dnes${trend === null ? '' : ` · ${trend >= 0 ? '+' : ''}${trend} % vs. včera`}</small></div>
+      </div>
+    </section>
+    <div class="kpis">${period('Posledných 7 dní', week)}${period('Posledných 30 dní', all)}</div>
+    <h2>Po dňoch</h2>
+    <div class="days14">
+      <div class="drow drow--head"><span>Deň</span><span>Obj.</span><span>Fľaše</span><span>Suma</span></div>
+      ${rows.map((r, i) => `<div class="drow ${r.orders ? '' : 'is-zero'}">
+        <span class="cap">${dayName(r, i)}</span><span>${r.orders}</span><span>${r.bottles}</span>
+        <span><b>${r.orders ? formatPrice(r.gross) : '–'}</b><i class="dbar" style="width:${Math.round((r.gross / max) * 100)}%"></i></span>
+      </div>`).join('')}
+    </div>
+    <p class="demo-note">Podľa dňa, kedy zákazník objednal. Sumy sú s DPH, po zľavách a vrátane dopravy. Ukážkové objednávky pridáš v Objednávkach.</p>`;
+  view.onclick = null;
 }

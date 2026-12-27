@@ -167,7 +167,7 @@ function mapSettings(records) {
     logo: kv.logo || '',
     colorMain: /^#[0-9a-f]{6}$/i.test(kv.farba_hlavna) ? kv.farba_hlavna : '#4a1626',
     colorAccent: /^#[0-9a-f]{6}$/i.test(kv.farba_akcent) ? kv.farba_akcent : '#b08d57',
-    companyDiscount: pct(kv.firemna_zlava, 0.15),
+    companyDiscount: pct(kv.firemna_zlava, 0),
     shipping: parsePrice(kv.doprava) ?? 490,
     freeFrom: parsePrice(kv.doprava_zadarmo_od) ?? 7000,
     cutoffHour: Number.parseInt(kv.uzavierka, 10) || 14,

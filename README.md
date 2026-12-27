@@ -22,8 +22,14 @@ ukáže zákazníkovi správu. Odkaz bez `?app=` je všetko v jednom.
 
 ### Zľava odberateľa
 Admin → *Odberatelia*: pri každom odberateľovi (firma podľa IČO, osoba podľa e-mailu) sa dá zvoliť
-10, 15, 20, 25, 30 alebo 50 %. Zľava sa uplatní automaticky v košíku na celú objednávku a **nahrádza**
-všeobecnú firemnú zľavu (*Štandard*, z Nastavení tabuľky). Cena dopravy sa počíta zo sumy po zľave.
+10, 15, 20, 25, 30 alebo 50 %. **Štandard je 0 %** (bez zľavy). Zvolená zľava sa uplatní automaticky
+v košíku na celú objednávku. Vinárstvo môže v Nastaveniach tabuľky (`firemna_zlava`) zmeniť štandard
+pre firmy, individuálna zľava ho vždy nahrádza. Cena dopravy sa počíta zo sumy po zľave.
+
+### Prehľad predaja
+Admin → *Prehľad*: dnes (objednávky, fľaše, suma a zmena oproti včerajšku), súčty za 7 a 30 dní
+s priemernou objednávkou a tabuľka posledných 14 dní. Ráta sa podľa dňa objednania, sumy sú s DPH,
+po zľavách a vrátane dopravy.
 
 ## Čo appka vie
 - **Pre seba:** sprievodca chuťou (4 ťuknutia → 3 vína), obchod, košík, **kuriér alebo osobný odber**.
@@ -32,7 +38,8 @@ všeobecnú firemnú zľavu (*Štandard*, z Nastavení tabuľky). Cena dopravy s
 - **Sledovanie objednávky** s časovou osou a **upozornenie**, keď víno vyrazí alebo je pripravené na odber
   (v appke vždy, systémová notifikácia ak ju zákazník povolí).
 - **Vstup pre vinárstvo (admin):** objednávky podľa stavu, zoznam na prípravu s odkliknutím položiek,
-  *Pripravené* → *Odchod na cestu* / *Vyzdvihnuté* → *Doručené*, súčet fliaš na prípravu za deň, správa dát.
+  *Pripravené* → *Odchod na cestu* / *Vyzdvihnuté* → *Doručené*, súčet fliaš na prípravu za deň,
+  denný prehľad predaja, zľavy odberateľov, správa dát.
 
 ## Ukážka na jednom telefóne
 1. Zákazník objedná (Pre seba alebo Pre firmu).

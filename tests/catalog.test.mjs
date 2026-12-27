@@ -35,7 +35,7 @@ test('Pomfy bundled sheet matches the e-shop snapshot', () => {
   assert.deepEqual(w.taste[r.slug], { color: 'white', sweetness: 'offdry', body: 2, occasions: ['len-tak', 'vecera', 'aperitiv'], foods: ['hydina', 'ryba', 'zelenina'], note: w.taste[r.slug].note });
   assert.equal(w.wines.find((x) => x.id === 'spolocny-rizling-2024').inStock, false);
   assert.equal(w.settings.name, 'Vinárstvo Martin Pomfy');
-  assert.equal(w.settings.companyDiscount, 0.15);
+  assert.equal(w.settings.companyDiscount, 0);
   assert.equal(w.settings.freeFrom, 7000);
   assert.ok(w.regions.find((x) => x.id === 'bratislava').days.includes(2));
   assert.ok(w.pickup.find((x) => x.day === 6));

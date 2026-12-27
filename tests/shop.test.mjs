@@ -9,9 +9,10 @@ const wines = [
 const person = { type: 'person', name: 'Eva', email: 'eva@example.sk' };
 const company = { type: 'company', name: 'Eva', email: 'eva@firma.sk', companyName: 'Firma s.r.o.', ico: '36123456', dic: '2020123456', address: 'Hlavná 1', city: 'Pezinok', region: 'male-karpaty' };
 
-test('company price is 15 % off, rounded to cents', () => {
+test('standard discount is 0 % for everyone; an individual rate is rounded to cents', () => {
   assert.equal(unitPrice(wines[0], person), 1105);
-  assert.equal(unitPrice(wines[0], company), 939);
+  assert.equal(unitPrice(wines[0], company), 1105);
+  assert.equal(unitPrice(wines[0], company, 0.15), 939);
   assert.equal(unitPrice(wines[0], null), 1105);
 });
 
@@ -35,9 +36,10 @@ test('unknown wine ids are skipped', () => {
   assert.equal(t.subtotal, 1105);
 });
 
-test('switching to a company account reprices the cart', () => {
+test('company pays list price by default; an assigned discount reprices the cart', () => {
   const cart = { 1: 2 };
-  assert.ok(cartTotals(cart, wines, company).total < cartTotals(cart, wines, person).total);
+  assert.equal(cartTotals(cart, wines, company).goods, cartTotals(cart, wines, person).goods);
+  assert.ok(cartTotals(cart, wines, company, 0.15).total < cartTotals(cart, wines, person).total);
 });
 
 test('account validation', () => {
@@ -71,7 +73,7 @@ test('pricing can be configured per winery', async () => {
   } finally {
     shop.configurePricing({});
   }
-  assert.equal(shop.unitPrice({ price: 1000 }, { type: 'company' }), 850);
+  assert.equal(shop.unitPrice({ price: 1000 }, { type: 'company' }), 1000);
 });
 
 test('customer discount replaces the default company discount and applies to the whole order', async () => {
@@ -82,7 +84,7 @@ test('customer discount replaces the default company discount and applies to the
   assert.equal(customerKey(eva), 'mail:eva@x.sk');
   assert.equal(customerKey(firm), 'ico:36123456');
   assert.equal(discountRate(eva), 0);
-  assert.equal(discountRate(firm), 0.15);
+  assert.equal(discountRate(firm), 0);
   assert.equal(discountRate(eva, { 'mail:eva@x.sk': 0.2 }), 0.2);
   assert.equal(discountRate(firm, { 'ico:36123456': 0.5 }), 0.5);
   const ws = [{ id: 1, price: 1105 }, { id: 2, price: 3000 }];

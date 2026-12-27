@@ -497,3 +497,21 @@ a.delivery { text-decoration: none; color: inherit; }
 .cust__stats b { color: var(--ink); }
 .cust__chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .cust__chips .chip { padding: 6px 11px; font-size: .82rem; }
+
+/* Admin: prehľad */
+.tabs.is-6 { grid-template-columns: repeat(6, 1fr); }
+.tabs.is-6 a { font-size: .6rem; }
+.astats--3 { grid-template-columns: repeat(3, 1fr); }
+.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 6px; }
+.kpi { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.kpi small { display: block; color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; }
+.kpi strong { display: block; font-family: var(--serif); font-size: 1.45rem; margin: 4px 0 2px; }
+.kpi span { font-size: .74rem; color: var(--muted); }
+.days14 { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.drow { display: grid; grid-template-columns: 1.6fr .6fr .7fr 1.6fr; gap: 6px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--line); font-size: .86rem; }
+.drow:first-child { border-top: 0; }
+.drow > span:not(:first-child) { text-align: right; }
+.drow > span:last-child { position: relative; padding-bottom: 5px; }
+.drow--head { font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; background: rgb(0 0 0 / .02); }
+.drow.is-zero { color: var(--muted); }
+.dbar { position: absolute; right: 0; bottom: 0; height: 3px; border-radius: 2px; background: var(--gold); }
