@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --test "tests/*.test.mjs" && node tests/smoke/ui-smoke.mjs && node tests/smoke/ui-smoke.mjs company
+      - run: node --test "tests/*.test.mjs" && for m in welcome person company ""; do node tests/smoke/ui-smoke.mjs $m || exit 1; done
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

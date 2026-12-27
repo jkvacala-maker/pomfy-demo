@@ -40,3 +40,9 @@ export function formatDay(date) {
   const dt = new Date(y, m - 1, d);
   return `${DAYS[dt.getDay()]} ${d}. ${m}.`;
 }
+
+const WHEN = ['v nedeľu', 'v pondelok', 'v utorok', 'v stredu', 'vo štvrtok', 'v piatok', 'v sobotu'];
+export function formatWhen(date) {
+  const [y, m, d] = date.split('-').map(Number);
+  return `${WHEN[new Date(y, m - 1, d).getDay()]} ${d}. ${m}.`;
+}

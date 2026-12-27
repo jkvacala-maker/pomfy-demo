@@ -42,3 +42,9 @@ test('every day has at least one free window, some are taken', () => {
 test('formatDay', () => {
   assert.equal(formatDay('2026-12-29'), 'utorok 29. 12.');
 });
+
+test('formatWhen uses the right preposition', async () => {
+  const { formatWhen } = await import('../app/js/delivery.js');
+  assert.equal(formatWhen('2026-12-31'), 'vo štvrtok 31. 12.');
+  assert.equal(formatWhen('2026-12-30'), 'v stredu 30. 12.');
+});

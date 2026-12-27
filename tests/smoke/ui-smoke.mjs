@@ -13,9 +13,11 @@ globalThis.location = { hash: '', protocol: 'http:' };
 globalThis.window = { scrollTo() {}, addEventListener: (n, f) => { listeners[n] = f; } };
 const mem = new Map([['pomfy.age', 'true'], ['pomfy.cart', JSON.stringify({ 3853: 2, 999: 1 })]]);
 const ACC = process.argv[2] === 'company'
-  ? { type: 'company', name: 'Eva Nová', email: 'eva@firma.sk', companyName: 'Firma s.r.o.', ico: '36123456', dic: '2020123456', icDph: '' }
+  ? { type: 'company', name: 'Eva Nová', email: 'eva@firma.sk', companyName: 'Firma s.r.o.', ico: '36123456', dic: '2020123456', icDph: '', address: 'Hlavná 1', city: 'Pezinok', region: 'male-karpaty' }
   : { type: 'person', name: 'Eva Nová', email: 'eva@x.sk' };
 if (process.argv[2]) mem.set('pomfy.account', JSON.stringify(ACC));
+const MODE = process.argv[2] === 'company' ? 'company' : process.argv[2] === 'welcome' ? null : 'person';
+if (MODE) mem.set('pomfy.mode', JSON.stringify(MODE));
 globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
 globalThis.fetch = async (u) => ({ json: async () => JSON.parse(readFileSync(new URL(`../../app/${u}`, import.meta.url), 'utf8')) });
 
@@ -31,6 +33,45 @@ const go = (hash, label = hash) => {
   else console.log('ok', label, view.innerHTML.length);
 };
 const click = (sel) => view.onclick?.({ target: { closest: (s) => (s === sel.s ? sel.el : null) } });
+const expect = (label, cond) => { if (!cond) { failed++; console.log('EXPECT FAILED', label); } };
+
+if (MODE === null) {
+  go('#/', 'welcome');
+  expect('welcome shown', view.innerHTML.includes('Ako u nás nakupujete?'));
+  click({ s: '[data-mode]', el: { dataset: { mode: 'company' } } });
+  expect('company without account goes to registration', location.hash === '#/ucet?dalej=firma');
+  go('#/ucet?dalej=firma', 'company registration');
+  expect('registration has region select', view.innerHTML.includes('Región rozvozu') && view.innerHTML.includes('Adresa prevádzky'));
+  console.log(failed ? `FAILED ${failed}` : 'SMOKE PASS');
+  process.exit(failed ? 1 : 0);
+}
+
+if (MODE === 'company') {
+  go('#/', 'company root -> firma');
+  expect('firma home', view.innerHTML.includes('Firemná objednávka') && view.innerHTML.includes('bez DPH'));
+  expect('first order hint', view.innerHTML.includes('Prvá objednávka'));
+  const id = String(products[1].id);
+  click({ s: '[data-step]', el: { dataset: { id, step: '1' } } });
+  click({ s: '[data-step]', el: { dataset: { id, step: '1' } } });
+  view.oninput({ target: { dataset: { qty: String(products[3].id) }, value: 'abc', closest: () => null } });
+  view.oninput({ target: { dataset: { qty: String(products[4].id) }, value: '7', closest: () => null } });
+  expect('bar shows 19 bottles', el('obBottles').textContent === '19 fliaš');
+  go('#/firma/termin');
+  expect('booking shows days', view.innerHTML.includes('class="day is-on"') && view.innerHTML.includes('Kedy vám víno privezieme?'));
+  expect('booking has only Wednesdays for male-karpaty', !/<small>(po|ut|št|pi)<\/small><strong>/.test(view.innerHTML));
+  click({ s: '[data-confirm]', el: {} });
+  expect('went to hotovo', location.hash.startsWith('#/firma/hotovo/'));
+  go(location.hash, 'hotovo');
+  expect('confirmation text', view.innerHTML.includes('Zavezieme v stredu') && view.innerHTML.includes('Hlavná 1, Pezinok'));
+  expect('order saved', JSON.parse(mem.get('pomfy.orders')).length === 1);
+  go('#/firma/rozvozy');
+  expect('delivery listed', view.innerHTML.includes('Naplánované'));
+  click({ s: '[data-again]', el: { dataset: { again: JSON.parse(mem.get('pomfy.orders'))[0].id } } });
+  go('#/firma', 'firma after repeat');
+  expect('prefilled from last order', view.innerHTML.includes('naposledy 12 ks') && view.innerHTML.includes('Vaše vína'));
+  go('#/kosik', 'company kosik -> firma');
+  expect('kosik redirects to firma', view.innerHTML.includes('Firemná objednávka'));
+}
 
 go('#/');
 go('#/chut');
@@ -42,13 +83,11 @@ go('#/obchod?farba=biele&zoradit=cena-desc');
 for (const p of products) go(`#/vino/${p.slug}`);
 go('#/vino/neexistuje');
 go('#/kosik');
-if (!view.innerHTML.includes('class="line"')) { failed++; console.log('cart empty'); }
+if (MODE !== 'company' && !view.innerHTML.includes('class="line"')) { failed++; console.log('cart empty'); }
 go('#/ucet');
 go('#/ucet?dalej=objednavka');
 go('#/objednavka');
 console.log('  objednavka redirect ->', location.hash);
-if (process.argv[2] === 'company' && !view.innerHTML.includes('Faktúra bude vystavená na <strong>Firma s.r.o.</strong>, IČO 36123456')) { failed++; console.log('missing invoice text'); }
-if (process.argv[2] === 'company' && !view.innerHTML.includes('Na faktúru')) { failed++; console.log('missing invoice payment'); }
 if (!process.argv[2] && location.hash !== '#/ucet?dalej=objednavka') { failed++; console.log('guest not sent to registration'); }
 go('#/hotovo/PMF-123');
 console.log(failed ? `FAILED ${failed}` : 'SMOKE PASS');
