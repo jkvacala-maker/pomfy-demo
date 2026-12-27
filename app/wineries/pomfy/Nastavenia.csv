@@ -1,0 +1,16 @@
+Kľúč,Hodnota,Poznámka
+nazov,Vinárstvo Martin Pomfy,Celý názov vinárstva
+kratky_nazov,Pomfy,Krátky názov do appky
+popis,"Malokarpatské vinohrady vo Vinosadoch, od roku 2021 v ekologickom režime. Minimálne zásahy, nízky obsah histamínu a SO₂.",Krátky text na úvodnú obrazovku
+adresa,Pezinská 7,Adresa pre osobný odber
+mesto,902 01 Vinosady,
+telefon,,Telefón pre zákazníkov
+email,,E-mail pre zákazníkov
+logo,img/logo.svg,Odkaz na logo (biele logo na tmavom pozadí). Prázdne = názov textom
+farba_hlavna,#4a1626,Hlavná farba (hex)
+farba_akcent,#b08d57,Doplnková farba (hex)
+firemna_zlava,15,Zľava pre firmy v %
+doprava,"4,90",Cena kuriéra pre súkromné osoby v €
+doprava_zadarmo_od,70,Doprava zadarmo od sumy v €
+uzavierka,14,Hodina uzávierky deň pred rozvozom
+predpona_objednavky,PMF,Predpona čísla objednávky (max 4 znaky)

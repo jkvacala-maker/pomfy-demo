@@ -62,8 +62,8 @@ test('demo company is a valid company account', async () => {
 
 test('demo order: past delivered Wednesday, real in-stock wines', async () => {
   const { demoOrder } = await import('../app/js/b2b.js');
-  const { readFileSync } = await import('node:fs');
-  const real = JSON.parse(readFileSync(new URL('../app/data/products.json', import.meta.url), 'utf8'));
+  const { loadBundled } = await import('./helpers.mjs');
+  const real = loadBundled('pomfy').wines;
   const o = demoOrder(real, new Date(2026, 11, 27, 10));
   assert.equal(o.slot.date, '2026-12-16');
   const ids = Object.keys(o.items);

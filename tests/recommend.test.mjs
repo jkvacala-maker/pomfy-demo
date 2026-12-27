@@ -1,11 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { recommend, QUESTIONS } from '../app/js/recommend.js';
+import { loadBundled } from './helpers.mjs';
 
-const load = (f) => JSON.parse(readFileSync(new URL(`../app/data/${f}`, import.meta.url), 'utf8'));
-const wines = load('products.json');
-const taste = load('taste.json');
+const { wines, taste } = loadBundled('pomfy');
 
 test('four questions, each with options', () => {
   assert.deepEqual(QUESTIONS.map((q) => q.id), ['color', 'sweetness', 'body', 'pairing']);

@@ -6,7 +6,7 @@ import urllib.request
 from pathlib import Path
 
 URL = "https://www.pomfy.sk/wp-json/wc/store/v1/products?per_page=100"
-OUT = Path(__file__).resolve().parent.parent / "app" / "data" / "products.json"
+OUT = Path(__file__).resolve().parent / "seed" / "products.json"
 CATEGORY = {"biele": "biele", "cervene": "cervene", "ruzove": "ruzove", "rose": "ruzove"}
 
 
