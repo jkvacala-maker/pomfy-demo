@@ -60,3 +60,16 @@ test('price formatting', () => {
   assert.equal(formatPrice(1105), '11,05 €');
   assert.equal(formatPrice(0), '0,00 €');
 });
+
+test('pricing can be configured per winery', async () => {
+  const shop = await import('../app/js/shop.js');
+  shop.configurePricing({ companyDiscount: 0.1, shipping: 390, freeFrom: 5000 });
+  try {
+    assert.equal(shop.unitPrice({ price: 1000 }, { type: 'company' }), 900);
+    assert.equal(shop.cartTotals({ 1: 4 }, [{ id: 1, price: 1000 }], null).shipping, 390);
+    assert.equal(shop.cartTotals({ 1: 5 }, [{ id: 1, price: 1000 }], null).shipping, 0);
+  } finally {
+    shop.configurePricing({});
+  }
+  assert.equal(shop.unitPrice({ price: 1000 }, { type: 'company' }), 850);
+});

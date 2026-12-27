@@ -1,5 +1,13 @@
 // Ceny, košík a validácia účtu. Všetky sumy v centoch.
 
+const DEFAULTS = { companyDiscount: 0.15, shipping: 490, freeFrom: 7000 };
+export const pricing = { ...DEFAULTS };
+/** Nastavenia vinárstva (z tabuľky). Prázdny objekt vráti predvolené hodnoty. */
+export function configurePricing(cfg = {}) {
+  Object.assign(pricing, DEFAULTS);
+  for (const k of Object.keys(DEFAULTS)) if (Number.isFinite(cfg[k])) pricing[k] = cfg[k];
+}
+// Spätná kompatibilita pre obrazovky (čítajú aktuálne hodnoty)
 export const COMPANY_DISCOUNT = 0.15;
 export const FREE_SHIPPING_FROM = 7000;
 export const SHIPPING = 490;
@@ -8,7 +16,7 @@ export const VAT_RATE = 23;
 export const isCompany = (account) => account?.type === 'company';
 
 export function unitPrice(wine, account) {
-  return isCompany(account) ? Math.round(wine.price * (1 - COMPANY_DISCOUNT)) : wine.price;
+  return isCompany(account) ? Math.round(wine.price * (1 - pricing.companyDiscount)) : wine.price;
 }
 
 export function cartTotals(cart, wines, account) {
@@ -21,7 +29,7 @@ export function cartTotals(cart, wines, account) {
     lines.push({ wine, qty, unit, total: unit * qty });
   }
   const subtotal = lines.reduce((s, l) => s + l.total, 0);
-  const shipping = subtotal === 0 || subtotal >= FREE_SHIPPING_FROM ? 0 : SHIPPING;
+  const shipping = subtotal === 0 || subtotal >= pricing.freeFrom ? 0 : pricing.shipping;
   const total = subtotal + shipping;
   return { lines, subtotal, shipping, vat: Math.round((total * VAT_RATE) / (100 + VAT_RATE)), total };
 }
