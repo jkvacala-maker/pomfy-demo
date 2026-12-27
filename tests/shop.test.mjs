@@ -1,0 +1,59 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { unitPrice, cartTotals, validateAccount, formatPrice } from '../app/js/shop.js';
+
+const wines = [
+  { id: 1, slug: 'a', price: 1105 },
+  { id: 2, slug: 'b', price: 3000 },
+];
+const person = { type: 'person', name: 'Eva', email: 'eva@example.sk' };
+const company = { type: 'company', name: 'Eva', email: 'eva@firma.sk', companyName: 'Firma s.r.o.', ico: '36123456', dic: '2020123456' };
+
+test('company price is 15 % off, rounded to cents', () => {
+  assert.equal(unitPrice(wines[0], person), 1105);
+  assert.equal(unitPrice(wines[0], company), 939);
+  assert.equal(unitPrice(wines[0], null), 1105);
+});
+
+test('shipping 4,90 € below 70 €, free from 70 €', () => {
+  assert.equal(cartTotals({ 2: 2 }, wines, person).shipping, 490);
+  assert.equal(cartTotals({ 2: 2 }, wines, person).total, 6490);
+  const free = cartTotals({ 2: 2, 1: 1 }, wines, person);
+  assert.equal(free.subtotal, 7105);
+  assert.equal(free.shipping, 0);
+  assert.equal(cartTotals({}, wines, person).shipping, 0);
+});
+
+test('vat is the 23 % share included in the total', () => {
+  const t = cartTotals({ 2: 3 }, wines, person);
+  assert.equal(t.vat, Math.round((9000 * 23) / 123));
+});
+
+test('unknown wine ids are skipped', () => {
+  const t = cartTotals({ 999: 2, 1: 1 }, wines, person);
+  assert.equal(t.lines.length, 1);
+  assert.equal(t.subtotal, 1105);
+});
+
+test('switching to a company account reprices the cart', () => {
+  const cart = { 1: 2 };
+  assert.ok(cartTotals(cart, wines, company).subtotal < cartTotals(cart, wines, person).subtotal);
+});
+
+test('account validation', () => {
+  assert.equal(validateAccount(person).ok, true);
+  assert.equal(validateAccount(company).ok, true);
+  assert.equal(validateAccount({ ...company, ico: '36 123 456' }).ok, true);
+  assert.ok(validateAccount({ ...company, ico: '1234567' }).errors.ico);
+  assert.ok(validateAccount({ ...person, email: 'jaro' }).errors.email);
+  assert.ok(validateAccount({ ...person, name: ' ' }).errors.name);
+  assert.ok(validateAccount({ ...company, companyName: '' }).errors.companyName);
+  assert.ok(validateAccount({ ...company, dic: '12' }).errors.dic);
+  assert.equal(validateAccount({ ...company, icDph: 'SK2020123456' }).ok, true);
+  assert.ok(validateAccount({ ...company, icDph: 'CZ1' }).errors.icDph);
+});
+
+test('price formatting', () => {
+  assert.equal(formatPrice(1105), '11,05 €');
+  assert.equal(formatPrice(0), '0,00 €');
+});
