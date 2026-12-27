@@ -8,6 +8,23 @@ Ukážka mobilnej appky pre vinárstva. Prvé vinárstvo je **Martin Pomfy, Vino
 · iné vinárstvo: https://jkvacala-maker.github.io/pomfy-demo/?vinarstvo=nova-hora
 Na plochu: iPhone → Safari → Zdieľať → *Pridať na plochu*. Android → Chrome → ⋮ → *Inštalovať aplikáciu*.
 
+### Tri samostatné appky (na porovnanie)
+| Appka | Odkaz | Na ploche ako |
+|---|---|---|
+| Zákazník | https://jkvacala-maker.github.io/pomfy-demo/?app=zakaznik | Pomfy |
+| Firma (reštaurácia, vinotéka) | https://jkvacala-maker.github.io/pomfy-demo/?app=firma | Pomfy Firmy |
+| Vinárstvo (admin) | https://jkvacala-maker.github.io/pomfy-demo/?app=vinarstvo | Pomfy Admin |
+
+Každá sa otvorí rovno vo svojej úlohe, bez prepínania. Zdieľajú objednávky, zľavy a dáta vinárstva
+(v tom istom prehliadači), účet a košík má každá vlastný. Otvorené vedľa seba v troch oknách sa
+zmeny prejavia hneď: objednávka zo zákazníckej appky sa objaví v admine, *Odchod na cestu* v admine
+ukáže zákazníkovi správu. Odkaz bez `?app=` je všetko v jednom.
+
+### Zľava odberateľa
+Admin → *Odberatelia*: pri každom odberateľovi (firma podľa IČO, osoba podľa e-mailu) sa dá zvoliť
+10, 15, 20, 25, 30 alebo 50 %. Zľava sa uplatní automaticky v košíku na celú objednávku a **nahrádza**
+všeobecnú firemnú zľavu (*Štandard*, z Nastavení tabuľky). Cena dopravy sa počíta zo sumy po zľave.
+
 ## Čo appka vie
 - **Pre seba:** sprievodca chuťou (4 ťuknutia → 3 vína), obchod, košík, **kuriér alebo osobný odber**.
 - **Pre firmu:** ukážková firma bez registrácie, objednávka predvyplnená podľa poslednej, ceny bez DPH,
@@ -56,7 +73,7 @@ sklad prázdny = skladom, 0 = vypredané · aktívne `nie` = skryté.
 ## Testy
 ```
 node --test "tests/*.test.mjs"
-for m in welcome company person admin nova; do node tests/smoke/ui-smoke.mjs $m; done
+for m in welcome company person admin nova app-vinarstvo app-firma app-zakaznik; do node tests/smoke/ui-smoke.mjs $m; done
 ```
 Smoke test prejde celé toky (objednávka → admin → notifikácia) so zjednodušeným DOM. Vzhľad treba pozrieť na telefóne.
 

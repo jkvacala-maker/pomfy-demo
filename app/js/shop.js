@@ -7,34 +7,49 @@ export function configurePricing(cfg = {}) {
   Object.assign(pricing, DEFAULTS);
   for (const k of Object.keys(DEFAULTS)) if (Number.isFinite(cfg[k])) pricing[k] = cfg[k];
 }
-// Spätná kompatibilita pre obrazovky (čítajú aktuálne hodnoty)
-export const COMPANY_DISCOUNT = 0.15;
-export const FREE_SHIPPING_FROM = 7000;
-export const SHIPPING = 490;
 export const VAT_RATE = 23;
+/** Zľavy, ktoré môže vinárstvo priradiť odberateľovi (na celú objednávku). */
+export const DISCOUNT_OPTIONS = [0.1, 0.15, 0.2, 0.25, 0.3, 0.5];
 
 export const isCompany = (account) => account?.type === 'company';
+const digits = (v) => String(v ?? '').replace(/\s+/g, '');
 
-export function unitPrice(wine, account) {
-  return isCompany(account) ? Math.round(wine.price * (1 - pricing.companyDiscount)) : wine.price;
+/** Kľúč odberateľa: firma podľa IČO, osoba podľa e-mailu. */
+export function customerKey(c) {
+  if (!c) return '';
+  if (c.type === 'company' && digits(c.ico)) return `ico:${digits(c.ico)}`;
+  return `mail:${String(c.email ?? '').trim().toLowerCase()}`;
 }
 
-export function cartTotals(cart, wines, account) {
+/** Individuálna zľava odberateľa nahrádza všeobecnú firemnú zľavu; osoby bez zľavy majú 0. */
+export function discountRate(account, discounts = {}) {
+  if (!account) return 0;
+  const k = customerKey(account);
+  if (Object.hasOwn(discounts, k)) return discounts[k];
+  return isCompany(account) ? pricing.companyDiscount : 0;
+}
+
+/** Cena za fľašu po zľave odberateľa (na zobrazenie v katalógu). */
+export function unitPrice(wine, account, rate = discountRate(account)) {
+  return Math.round(wine.price * (1 - rate));
+}
+
+/** Košík: položky v cenníkových cenách, zľava odberateľa na celú objednávku, potom doprava. */
+export function cartTotals(cart, wines, account, rate = discountRate(account)) {
   const byId = new Map(wines.map((w) => [String(w.id), w]));
   const lines = [];
   for (const [id, qty] of Object.entries(cart || {})) {
     const wine = byId.get(String(id));
     if (!wine || !(qty > 0)) continue;
-    const unit = unitPrice(wine, account);
-    lines.push({ wine, qty, unit, total: unit * qty });
+    lines.push({ wine, qty, unit: wine.price, total: wine.price * qty });
   }
   const subtotal = lines.reduce((s, l) => s + l.total, 0);
-  const shipping = subtotal === 0 || subtotal >= pricing.freeFrom ? 0 : pricing.shipping;
-  const total = subtotal + shipping;
-  return { lines, subtotal, shipping, vat: Math.round((total * VAT_RATE) / (100 + VAT_RATE)), total };
+  const discount = Math.round(subtotal * rate);
+  const goods = subtotal - discount;
+  const shipping = goods === 0 || goods >= pricing.freeFrom ? 0 : pricing.shipping;
+  const total = goods + shipping;
+  return { lines, subtotal, discountRate: rate, discount, goods, shipping, vat: Math.round((total * VAT_RATE) / (100 + VAT_RATE)), total };
 }
-
-const digits = (v) => String(v ?? '').replace(/\s+/g, '');
 
 export function validateAccount(data) {
   const errors = {};

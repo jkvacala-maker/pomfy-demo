@@ -14,7 +14,8 @@ globalThis.document = {
   getElementById: el, querySelectorAll: () => [], querySelector: () => null,
   body: { classList: { add() {}, remove() {} } }, documentElement: { style: { setProperty() {} } },
 };
-globalThis.location = { hash: '', protocol: 'http:', search: MODE === 'nova' ? '?vinarstvo=nova-hora' : '', reload() {} };
+const SEARCH = { nova: '?vinarstvo=nova-hora', 'app-vinarstvo': '?app=vinarstvo', 'app-firma': '?app=firma', 'app-zakaznik': '?app=zakaznik' };
+globalThis.location = { hash: '', protocol: 'http:', search: SEARCH[MODE] || '', reload() {}, set href(v) { this._href = v; } };
 globalThis.window = { scrollTo() {}, addEventListener: (n, f) => { listeners[n] = f; } };
 globalThis.FormData = class { constructor(f) { this.d = f.__data || {}; } entries() { return Object.entries(this.d); } get(k) { return this.d[k]; } };
 const mem = new Map([['pomfy.age', 'true'], ['nova-hora.age', 'true']]);
@@ -28,6 +29,13 @@ const wid = MODE === 'nova' ? 'nova-hora' : 'pomfy';
 const wineIds = readFileSync(new URL(`../../app/wineries/${wid}/Vina.csv`, import.meta.url), 'utf8').split('\n').slice(1).filter(Boolean).map((l) => l.split(',')[0]);
 if (MODE === 'person' || MODE === 'nova') mem.set(`${wid}.mode`, '"person"');
 if (MODE === 'company') mem.set('pomfy.mode', '"company"');
+if (MODE === 'app-zakaznik') {
+  mem.set('pomfy.zakaznik.age', 'true');
+  mem.set('pomfy.zakaznik.account', JSON.stringify({ type: 'person', name: 'Eva Nová', email: 'eva@x.sk' }));
+  mem.set('pomfy.zakaznik.cart', JSON.stringify({ [wineIds[5]]: 3 }));
+  mem.set('pomfy.discounts', JSON.stringify({ 'mail:eva@x.sk': 0.2 }));
+}
+if (MODE === 'app-firma') mem.set('pomfy.discounts', JSON.stringify({ 'ico:12345678': 0.3 }));
 if (MODE === 'person') {
   mem.set('pomfy.cart', JSON.stringify({ [wineIds[3]]: 2 }));
   mem.set('pomfy.account', JSON.stringify({ type: 'person', name: 'Eva Nová', email: 'eva@x.sk' }));
@@ -158,6 +166,52 @@ if (MODE === 'nova') {
   expect('svg bottle placeholder', html().includes('data:image/svg+xml'));
   for (const w of wineIds) go(`#/vino/${w}`, `nova detail ${w}`);
   go('#/kosik');
+}
+
+if (MODE === 'app-vinarstvo') {
+  go('#/', 'admin app root');
+  expect('admin app redirects to admin', location.hash === '#/admin');
+  go('#/admin');
+  expect('admin app has no Appka tab', !el('tabs').innerHTML.includes('Appka') && el('tabs').innerHTML.includes('Odberatelia'));
+  go('#/admin/odberatelia', 'customers empty');
+  expect('customers empty state', html().includes('Zatiaľ žiadni odberatelia'));
+  go('#/admin');
+  click('[data-demo]');
+  go('#/admin/odberatelia', 'customers');
+  expect('customers listed', html().includes('Bistro Pod Lipou') && html().includes('Eva Nováková') && html().includes('Štandard 15 %'));
+  click('[data-rate]', { key: 'ico:87654321', rate: '0.25' });
+  expect('discount saved', JSON.parse(mem.get('pomfy.discounts'))['ico:87654321'] === 0.25);
+  expect('discount shown', html().includes('−25 %'));
+  click('[data-rate]', { key: 'ico:87654321', rate: 'std' });
+  expect('discount reset', !('ico:87654321' in JSON.parse(mem.get('pomfy.discounts'))));
+  click('[data-rate]', { key: 'mail:eva@example.sk', rate: '0.5' });
+  expect('person discount', JSON.parse(mem.get('pomfy.discounts'))['mail:eva@example.sk'] === 0.5);
+}
+
+if (MODE === 'app-firma') {
+  go('#/', 'firma app root');
+  expect('firma app opens order without welcome', html().includes('Firemná objednávka') && html().includes('Vaša zľava 30 %'));
+  go('#/ucet');
+  expect('no role switch in firma app', !html().includes('Nakupovať pre seba') && !html().includes('Vstup pre vinárstvo'));
+  go('#/firma/termin');
+  expect('discount line in booking', html().includes('Vaša zľava 30 %'));
+  click('[data-confirm]');
+  expect('order carries 30 %', orders()[0].totals.discountRate === 0.3 && orders()[0].totals.discount > 0);
+  expect('personal state is scoped', mem.has('pomfy.firma.account') && !mem.has('pomfy.account'));
+}
+
+if (MODE === 'app-zakaznik') {
+  go('#/', 'zakaznik app root');
+  expect('zakaznik app skips welcome', html().includes('Na čo máš dnes chuť?') && !html().includes('Nakupujete pre firmu?'));
+  expect('discount hint on home', html().includes('Vaša zľava 20 %'));
+  go('#/kosik');
+  expect('discount line in cart', html().includes('Vaša zľava 20 %') && html().includes('sum__disc'));
+  go('#/objednavka');
+  submit('co', { street: 'Kvetná 2', zip: '91701', city: 'Trnava', phone: '0900111222', pay: 'card' });
+  expect('person order carries 20 %', orders()[0].totals.discountRate === 0.2);
+  go(location.hash);
+  go('#/ucet');
+  expect('my order in account', html().includes(orders()[0].id));
 }
 
 console.log(failed ? `FAILED ${failed}` : 'SMOKE PASS');

@@ -9,7 +9,18 @@
   <meta name="apple-mobile-web-app-title" content="Pomfy">
   <meta name="description" content="Vinárstvo Pomfy, Vinosady – víno podľa tvojej chuti.">
   <title>Pomfy – víno podľa tvojej chuti</title>
-  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="manifest" href="manifest.webmanifest" id="manifest">
+  <script>
+    // Každá z troch appiek (?app=zakaznik|firma|vinarstvo) sa inštaluje na plochu samostatne.
+    (function () {
+      var app = new URLSearchParams(location.search).get('app');
+      var titles = { zakaznik: 'Pomfy', firma: 'Pomfy Firmy', vinarstvo: 'Pomfy Admin' };
+      if (titles[app]) {
+        document.getElementById('manifest').href = 'manifest-' + app + '.webmanifest';
+        document.querySelector('meta[name="apple-mobile-web-app-title"]').content = titles[app];
+      }
+    })();
+  </script>
   <link rel="icon" href="img/icon-192.png">
   <link rel="apple-touch-icon" href="img/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">

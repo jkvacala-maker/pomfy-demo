@@ -1,5 +1,5 @@
 // Všetko network-first (nová verzia hneď po nasadení), cache je záloha pre offline.
-const CACHE = 'vino-v4';
+const CACHE = 'vino-v5';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'img/logo.svg', 'img/icon-192.png',
   ...['app', 'store', 'shop', 'recommend', 'delivery', 'b2b', 'orders', 'catalog', 'winery', 'demo', 'admin'].map((m) => `js/${m}.js`),
   'wineries/index.json',

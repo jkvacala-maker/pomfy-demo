@@ -37,7 +37,7 @@ test('unknown wine ids are skipped', () => {
 
 test('switching to a company account reprices the cart', () => {
   const cart = { 1: 2 };
-  assert.ok(cartTotals(cart, wines, company).subtotal < cartTotals(cart, wines, person).subtotal);
+  assert.ok(cartTotals(cart, wines, company).total < cartTotals(cart, wines, person).total);
 });
 
 test('account validation', () => {
@@ -72,4 +72,28 @@ test('pricing can be configured per winery', async () => {
     shop.configurePricing({});
   }
   assert.equal(shop.unitPrice({ price: 1000 }, { type: 'company' }), 850);
+});
+
+test('customer discount replaces the default company discount and applies to the whole order', async () => {
+  const { cartTotals, discountRate, customerKey, DISCOUNT_OPTIONS } = await import('../app/js/shop.js');
+  assert.deepEqual(DISCOUNT_OPTIONS, [0.1, 0.15, 0.2, 0.25, 0.3, 0.5]);
+  const eva = { type: 'person', name: 'Eva', email: ' Eva@X.sk ' };
+  const firm = { type: 'company', email: 'a@b.sk', ico: '36 123 456' };
+  assert.equal(customerKey(eva), 'mail:eva@x.sk');
+  assert.equal(customerKey(firm), 'ico:36123456');
+  assert.equal(discountRate(eva), 0);
+  assert.equal(discountRate(firm), 0.15);
+  assert.equal(discountRate(eva, { 'mail:eva@x.sk': 0.2 }), 0.2);
+  assert.equal(discountRate(firm, { 'ico:36123456': 0.5 }), 0.5);
+  const ws = [{ id: 1, price: 1105 }, { id: 2, price: 3000 }];
+  const t = cartTotals({ 1: 3, 2: 2 }, ws, eva, 0.2);
+  assert.equal(t.subtotal, 3 * 1105 + 6000);
+  assert.equal(t.discountRate, 0.2);
+  assert.equal(t.discount, Math.round(9315 * 0.2));
+  assert.equal(t.goods, 9315 - 1863);
+  assert.equal(t.shipping, 0);
+  assert.equal(t.total, 7452);
+  assert.equal(t.lines[0].unit, 1105);
+  // zľava môže stiahnuť objednávku pod hranicu dopravy zadarmo
+  assert.equal(cartTotals({ 2: 3 }, ws, eva, 0.3).shipping, 490);
 });

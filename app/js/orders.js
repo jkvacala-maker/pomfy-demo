@@ -1,6 +1,6 @@
 // Objednávka a jej cesta: nová → pripravuje sa → pripravená → na ceste → doručená (pri odbere: pripravená → vyzdvihnutá).
 // Bez DOM; funkcie vracajú nový objekt (neprepisujú pôvodný).
-import { cartTotals, isCompany, VAT_RATE } from './shop.js';
+import { cartTotals, discountRate, isCompany, VAT_RATE } from './shop.js';
 import { orderTotals } from './b2b.js';
 import { formatWhen, isoDate } from './delivery.js';
 
@@ -11,21 +11,21 @@ export const makeOrderId = (prefix, now) => `${prefix || 'OBJ'}-${String(now.get
 export const isOpen = (o) => OPEN.includes(o.status);
 
 /** fulfilment: {type:'courier'|'delivery'|'pickup', date?, window?, address?, city?} */
-export function createOrder({ id, account, items, wines, fulfilment, now }) {
+export function createOrder({ id, account, items, wines, fulfilment, now, rate = discountRate(account) }) {
   const company = isCompany(account);
   let lines;
   let totals;
   if (company) {
-    const t = orderTotals(items, wines, account);
-    lines = t.lines.map((l) => ({ id: l.wine.id, name: l.wine.name, qty: l.qty, unit: l.gross / l.qty }));
-    totals = { bottles: t.bottles, subtotal: t.gross, shipping: 0, gross: t.gross, net: t.net, vat: t.vat };
+    const t = orderTotals(items, wines, account, rate);
+    lines = t.lines.map((l) => ({ id: l.wine.id, name: l.wine.name, qty: l.qty, unit: l.unit }));
+    totals = { bottles: t.bottles, subtotal: t.listGross, discountRate: rate, discount: t.discount, shipping: 0, gross: t.gross, net: t.net, vat: t.vat };
   } else {
-    const t = cartTotals(items, wines, account);
+    const t = cartTotals(items, wines, account, rate);
     const shipping = fulfilment.type === 'courier' ? t.shipping : 0;
-    const gross = t.subtotal + shipping;
+    const gross = t.goods + shipping;
     const net = Math.round((gross * 100) / (100 + VAT_RATE));
     lines = t.lines.map((l) => ({ id: l.wine.id, name: l.wine.name, qty: l.qty, unit: l.unit }));
-    totals = { bottles: t.lines.reduce((s, l) => s + l.qty, 0), subtotal: t.subtotal, shipping, gross, net, vat: gross - net };
+    totals = { bottles: t.lines.reduce((s, l) => s + l.qty, 0), subtotal: t.subtotal, discountRate: rate, discount: t.discount, shipping, gross, net, vat: gross - net };
   }
   const at = now.toISOString();
   return {

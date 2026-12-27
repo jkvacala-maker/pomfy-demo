@@ -3,6 +3,7 @@ import { advance, isOpen, nextAction, pickList, statusLabel, togglePicked } from
 import { formatDay, isoDate } from './delivery.js';
 import { demoInbox } from './demo.js';
 import { extractSheetId, sheetUrl } from './winery.js';
+import { customerKey, DISCOUNT_OPTIONS, discountRate, pricing } from './shop.js';
 
 const FILTERS = [
   ['aktivne', 'Aktívne', (o) => isOpen(o)],
@@ -21,6 +22,7 @@ export function renderAdmin(ctx, parts, params) {
   if (page === 'obj') return orderDetail(ctx, id);
   if (page === 'priprava') return prepList(ctx, params);
   if (page === 'data') return dataScreen(ctx);
+  if (page === 'odberatelia') return customers(ctx);
   return inbox(ctx, params);
 }
 
@@ -121,7 +123,7 @@ function orderDetail(ctx, id) {
         </button></li>`;
       }).join('')}
     </ul>
-    <div class="sum"><div class="total"><span>${bottlesText(o.totals.bottles)}</span><span>${formatPrice(o.totals.gross)} s DPH</span></div>
+    <div class="sum">${o.totals.discount ? `<div class="sum__disc"><span>Zľava odberateľa ${Math.round(o.totals.discountRate * 100)} %</span><span>−${formatPrice(o.totals.discount)}</span></div>` : ''}<div class="total"><span>${bottlesText(o.totals.bottles)}</span><span>${formatPrice(o.totals.gross)} s DPH</span></div>
       ${c.type === 'company' ? '<div><small>Platba</small><small>faktúra, splatnosť 14 dní</small></div>' : ''}</div>
     ${act ? `<button class="btn btn--block ${act.status === 'shipped' ? 'btn--gold' : ''}" data-next ${act.enabled ? '' : 'disabled'}>${act.status === 'shipped' ? '🚚 ' : act.status === 'ready' ? '✓ ' : ''}${esc(act.label)}</button>
       ${!act.enabled ? '<p class="muted" style="text-align:center">Najprv odklikni všetky položky.</p>' : ''}
@@ -226,3 +228,54 @@ function dataScreen(ctx) {
   };
 }
 
+
+/** Odberatelia z objednávok: koľko a za koľko objednali, a individuálna zľava na celú objednávku. */
+function customers(ctx) {
+  const { view, state, esc, formatPrice } = ctx;
+  const map = new Map();
+  for (const o of state.orders) {
+    const key = customerKey(o.customer);
+    const c = map.get(key) || { key, customer: o.customer, orders: 0, gross: 0, bottles: 0, last: '' };
+    c.orders += 1;
+    c.gross += o.totals.gross;
+    c.bottles += o.totals.bottles;
+    if (o.createdAt > c.last) { c.last = o.createdAt; c.customer = o.customer; }
+    map.set(key, c);
+  }
+  const list = [...map.values()].sort((a, b) => b.gross - a.gross);
+  const label = (r) => `${Math.round(r * 100)} %`;
+  view.innerHTML = `
+    <div class="eyebrow">Admin · ${esc(ctx.W.settings.shortName)}</div>
+    <h1>Odberatelia</h1>
+    <p class="muted">Zľava sa odberateľovi uplatní automaticky v košíku na celú objednávku. Nahrádza všeobecnú firemnú zľavu ${label(pricing.companyDiscount)}.</p>
+    ${list.length ? list.map((c) => {
+      const company = c.customer.type === 'company';
+      const custom = Object.hasOwn(state.discounts, c.key);
+      const rate = discountRate(c.customer, state.discounts);
+      const d = new Date(c.last);
+      return `<article class="cust">
+        <div class="cust__top">
+          <div><strong>${esc(c.customer.companyName || c.customer.name || 'Zákazník')}</strong>
+            <small>${company ? `Firma · IČO ${esc(c.customer.ico || '')}` : 'Súkromná osoba'} · ${esc(c.customer.email)}</small></div>
+          <span class="cust__rate ${rate ? 'is-on' : ''}">${rate ? `−${label(rate)}` : 'bez zľavy'}</span>
+        </div>
+        <div class="cust__stats"><span><b>${c.orders}</b> obj.</span><span><b>${c.bottles}</b> fliaš</span><span><b>${formatPrice(c.gross)}</b></span><span>naposledy ${d.getDate()}. ${d.getMonth() + 1}.</span></div>
+        <div class="cust__chips">
+          <button class="chip ${!custom ? 'is-on' : ''}" data-key="${esc(c.key)}" data-rate="std">${company ? `Štandard ${label(pricing.companyDiscount)}` : 'Bez zľavy'}</button>
+          ${DISCOUNT_OPTIONS.map((r) => `<button class="chip ${custom && state.discounts[c.key] === r ? 'is-on' : ''}" data-key="${esc(c.key)}" data-rate="${r}">${label(r)}</button>`).join('')}
+        </div>
+      </article>`;
+    }).join('') : '<div class="empty"><span>👥</span>Zatiaľ žiadni odberatelia.<br>Objavia sa po prvej objednávke. V Objednávkach môžeš pridať ukážkové.</div>'}`;
+  view.onclick = (e) => {
+    const b = e.target.closest('[data-rate]');
+    if (!b) return;
+    const key = b.dataset.key;
+    const c = map.get(key);
+    if (b.dataset.rate === 'std') delete state.discounts[key];
+    else state.discounts[key] = Number(b.dataset.rate);
+    ctx.save();
+    const name = c?.customer.companyName || c?.customer.name || 'odberateľa';
+    ctx.toast(b.dataset.rate === 'std' ? `${name}: štandardné ceny` : `${name}: zľava ${label(Number(b.dataset.rate))} na každú objednávku`);
+    customers(ctx);
+  };
+}

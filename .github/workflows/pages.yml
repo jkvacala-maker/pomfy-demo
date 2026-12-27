@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --test "tests/*.test.mjs" && for m in welcome company person admin nova; do node tests/smoke/ui-smoke.mjs $m || exit 1; done
+      - run: node --test "tests/*.test.mjs" && for m in welcome company person admin nova app-vinarstvo app-firma app-zakaznik; do node tests/smoke/ui-smoke.mjs $m || exit 1; done
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

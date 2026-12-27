@@ -42,7 +42,11 @@ test('orderTotals', () => {
   assert.equal(t.lines.length, 2);
   assert.equal(t.bottles, 18);
   assert.equal(t.net + t.vat, t.gross);
-  assert.equal(t.gross, 12 * Math.round(1230 * 0.85) + 6 * Math.round(1000 * 0.85));
+  const list = 12 * 1230 + 6 * 1000;
+  assert.equal(t.listGross, list);
+  assert.equal(t.discount, Math.round(list * 0.15));
+  assert.equal(t.gross, list - Math.round(list * 0.15));
+  assert.equal(orderTotals({ 1: 6 }, wines, company, 0.5).gross, 3690);
 });
 
 test('serving temperature by colour and body', () => {

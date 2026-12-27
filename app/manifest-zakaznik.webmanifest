@@ -1,0 +1,15 @@
+{
+  "id": "./?app=zakaznik",
+  "name": "Pomfy – víno podľa tvojej chuti",
+  "short_name": "Pomfy",
+  "lang": "sk",
+  "start_url": "./?app=zakaznik",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f1e7",
+  "theme_color": "#4a1626",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

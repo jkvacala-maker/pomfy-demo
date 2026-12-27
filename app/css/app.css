@@ -481,3 +481,19 @@ a.delivery { text-decoration: none; color: inherit; }
 .steps { padding-left: 20px; font-size: .92rem; }
 .steps li { margin-bottom: 6px; }
 .sheetform { margin: 10px 0 16px; }
+
+/* ---------- Odberatelia a zľavy ---------- */
+.tabs.is-5 { grid-template-columns: repeat(5, 1fr); }
+.tabs.is-5 a { font-size: .66rem; }
+.sum__disc { color: var(--ok); font-weight: 600; }
+.bhero__disc { display: inline-block; margin-top: 10px; padding: 4px 10px; border-radius: 99px; background: var(--gold); color: var(--wine); font-size: .78rem; font-weight: 700; }
+.cust { padding: 14px 16px; margin-bottom: 12px; border-radius: var(--radius); background: var(--paper); border: 1px solid var(--line); }
+.cust__top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.cust__top strong { display: block; font-family: var(--serif); font-size: 1.2rem; line-height: 1.2; }
+.cust__top small { display: block; color: var(--muted); font-size: .78rem; }
+.cust__rate { flex: none; font-weight: 700; font-size: .85rem; padding: 4px 10px; border-radius: 99px; background: #ece7de; color: var(--muted); }
+.cust__rate.is-on { background: var(--ok); color: #fff; }
+.cust__stats { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0; font-size: .8rem; color: var(--muted); }
+.cust__stats b { color: var(--ink); }
+.cust__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cust__chips .chip { padding: 6px 11px; font-size: .82rem; }

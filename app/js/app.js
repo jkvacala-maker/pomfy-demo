@@ -1,6 +1,6 @@
 // Vínna appka (ukážka): hash router a zákaznícke obrazovky. Admin vinárstva je v admin.js.
 import { QUESTIONS, recommend } from './recommend.js';
-import { cartTotals, configurePricing, formatPrice, isCompany, pricing, unitPrice, validateAccount } from './shop.js';
+import { cartTotals, configurePricing, customerKey, discountRate, formatPrice, isCompany, pricing, unitPrice, validateAccount, VAT_RATE } from './shop.js';
 import { loadState, saveState } from './store.js';
 import { deliverySlots, formatDay, formatWhen, isoDate, pickupSlots, regionOf } from './delivery.js';
 import { CARTON, clampQty, netPrice, orderTotals, prefill, servingTemp, step } from './b2b.js';
@@ -12,7 +12,7 @@ import { renderAdmin } from './admin.js';
 const view = document.getElementById('view');
 let wineryId = 'pomfy';
 let index = [];
-let state = loadState(wineryId);
+let state = loadState('pomfy');
 let W = { wines: [], taste: {}, regions: [], pickup: [], settings: {}, errors: [] };
 let wines = [];
 let taste = {};
@@ -24,6 +24,18 @@ let personFulfil = 'courier';
 let personPickupDate = null;
 let activeTab = 'home';
 const companyMode = () => state.mode === 'company';
+// Tri samostatné „appky“ nad tými istými dátami: ?app=zakaznik | firma | vinarstvo (bez parametra = všetko v jednom)
+const APP = ['zakaznik', 'firma', 'vinarstvo'].includes(new URLSearchParams(location.search).get('app')) ? new URLSearchParams(location.search).get('app') : null;
+const SCOPE = APP && APP !== 'vinarstvo' ? APP : '';
+const myRate = () => discountRate(state.account, state.discounts);
+const ratePct = (r) => Math.round(r * 100);
+function appUrl(app) {
+  const q = new URLSearchParams();
+  if (wineryId !== 'pomfy') q.set('vinarstvo', wineryId);
+  if (app) q.set('app', app);
+  const qs = q.toString();
+  return qs ? `?${qs}` : './';
+}
 
 const CATS = [
   { id: 'biele', label: 'Biele', emoji: '🥂' },
@@ -43,10 +55,10 @@ const FULFIL_ICON = { delivery: '🚚', courier: '📦', pickup: '🏠' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shortName = (name) => String(name).replace(/\s*0,75\s*l?$/i, '').replace(/\s+(suché|polosuché|polosladké|suche)$/i, '').replace(/,\s*$/, '').trim();
 const bySlug = (slug) => wines.find((w) => w.slug === slug);
-const save = () => { saveState(state, wineryId); updateChrome(); };
+const save = () => { saveState(state, wineryId, SCOPE); updateChrome(); };
 const bottlesText = (n) => `${n} ${n === 1 ? 'fľaša' : n >= 2 && n <= 4 ? 'fľaše' : 'fliaš'}`;
 const pct = () => Math.round(pricing.companyDiscount * 100);
-const myOrders = () => state.orders.filter((o) => o.mine);
+const myOrders = () => (state.account ? state.orders.filter((o) => customerKey(o.customer) === customerKey(state.account)) : []);
 
 const BOTTLE = { white: '#e6d690', red: '#5c1424', rose: '#eba3ad', sparkling: '#efe2a4' };
 function imgOf(w) {
@@ -71,8 +83,8 @@ function addToCart(id, qty = 1) {
 }
 
 function priceHtml(wine) {
-  if (companyMode() && isCompany(state.account)) return `<span class="price">${formatPrice(netPrice(wine, state.account))} <small>bez DPH</small></span>`;
-  const unit = unitPrice(wine, state.account);
+  if (companyMode() && isCompany(state.account)) return `<span class="price">${formatPrice(netPrice(wine, state.account, myRate()))} <small>bez DPH</small></span>`;
+  const unit = unitPrice(wine, state.account, myRate());
   const was = Math.max(wine.regularPrice, wine.price);
   return `<span class="price">${formatPrice(unit)}${was > unit ? `<s>${formatPrice(was)}</s>` : ''}</span>`;
 }
@@ -106,16 +118,17 @@ const logoHtml = () => (W.settings.logo ? `<img src="${esc(W.settings.logo)}" al
 const TABS = {
   person: [['home', '#/', '🏠', 'Domov'], ['chut', '#/chut', '✨', 'Chuť'], ['obchod', '#/obchod', '🍇', 'Obchod'], ['kosik', '#/kosik', '🛒', 'Košík'], ['ucet', '#/ucet', '👤', 'Účet']],
   company: [['firma', '#/firma', '📋', 'Objednať'], ['obchod', '#/obchod', '🍇', 'Vína'], ['rozvozy', '#/firma/rozvozy', '🚚', 'Objednávky'], ['ucet', '#/ucet', '🏢', 'Účet']],
-  admin: [['admin', '#/admin', '📥', 'Objednávky'], ['priprava', '#/admin/priprava', '🧺', 'Na prípravu'], ['data', '#/admin/data', '🗂️', 'Dáta'], ['appka', '#/', '↩️', 'Appka']],
+  admin: [['admin', '#/admin', '📥', 'Objednávky'], ['priprava', '#/admin/priprava', '🧺', 'Príprava'], ['odberatelia', '#/admin/odberatelia', '👥', 'Odberatelia'], ['data', '#/admin/data', '🗂️', 'Dáta'], ['appka', '#/', '↩️', 'Appka']],
 };
 let tabSet = 'person';
 
 function updateChrome() {
-  const tabs = TABS[tabSet];
+  const tabs = TABS[tabSet].filter(([id]) => !(APP && id === 'appka'));
   const nav = document.getElementById('tabs');
   nav.innerHTML = tabs.map(([id, href, icon, label]) =>
     `<a href="${href}" data-tab="${id}" class="${id === activeTab ? 'is-active' : ''}"><span>${icon}${id === 'kosik' ? '<b id="cartCount" hidden></b>' : ''}${id === 'admin' ? '<b id="adminCount" hidden></b>' : ''}</span>${label}</a>`).join('');
   nav.classList.toggle('is-4', tabs.length === 4);
+  nav.classList.toggle('is-5', tabs.length === 5);
   const count = Object.values(state.cart).reduce((a, b) => a + b, 0);
   const badge = document.getElementById('cartCount');
   if (badge) { badge.hidden = count === 0; badge.textContent = count; }
@@ -142,7 +155,7 @@ function bannerHtml() {
     return `<a class="notice" href="#/stav/${esc(o.id)}"><strong>${esc(n.title)}</strong><span>${esc(n.body)}</span></a>`;
   }).join('');
   for (const o of pending) o.seen = o.status;
-  saveState(state, wineryId);
+  saveState(state, wineryId, SCOPE);
   return html;
 }
 
@@ -212,7 +225,8 @@ function home() {
     <div class="cats">
       ${cats.map((c) => `<a class="cat" href="#/obchod?farba=${c.id}"><span>${c.emoji}</span><strong>${c.label}</strong><small>${esc(c.list.slice(0, 2).map((w) => shortName(w.name).replace(/\s\d{4}.*$/, '')).join(', '))}</small></a>`).join('')}
     </div>
-    <a class="box" href="#/vitaj" style="display:block;text-decoration:none;color:inherit"><strong>Nakupujete pre firmu?</strong><p>Firemné ceny −${pct()} %, faktúra a rozvoz naším autom. →</p></a>
+    ${myRate() ? `<div class="hint hint--gold">Vaša zľava ${ratePct(myRate())} % sa uplatní automaticky v košíku.</div>` : ''}
+    ${APP ? '' : `<a class="box" href="#/vitaj" style="display:block;text-decoration:none;color:inherit"><strong>Nakupujete pre firmu?</strong><p>Firemné ceny −${pct()} %, faktúra a rozvoz naším autom. →</p></a>`}
     ${W.settings.about ? `<div class="story"><div class="eyebrow">${esc(W.settings.name)}</div><p>${esc(W.settings.about)}</p></div>` : ''}`;
 }
 
@@ -329,7 +343,7 @@ function detail(slug) {
       <div class="detail__img"><img src="${esc(imgOf(w))}" alt="${esc(w.name)}"></div>
       <h1>${esc(shortName(w.name))}</h1>
       ${priceHtml(w)} <small style="color:var(--muted)">· 0,75 l</small>
-      ${isCompany(state.account) && !companyMode() ? `<div class="hint hint--gold">Firemná cena −${pct()} %</div>` : ''}
+      ${myRate() && !companyMode() ? `<div class="hint hint--gold">Vaša zľava −${ratePct(myRate())} % sa uplatní v košíku</div>` : ''}
       ${t ? `<p style="margin-top:12px">${esc(t.note)}</p>
       <dl class="profile">
         <dt>Farba</dt><dd>${COLOR[t.color]}</dd>
@@ -357,12 +371,12 @@ function detail(slug) {
 }
 
 function cart() {
-  const t = cartTotals(state.cart, wines, state.account);
+  const t = cartTotals(state.cart, wines, state.account, myRate());
   if (!t.lines.length) {
     view.innerHTML = '<h1>Košík</h1><div class="empty"><span>🛒</span>Košík je prázdny.<br><br><a class="btn" href="#/chut">Nájdi víno podľa chuti</a></div>';
     return;
   }
-  const missing = pricing.freeFrom - t.subtotal;
+  const missing = pricing.freeFrom - t.goods;
   view.innerHTML = `
     <h1>Košík</h1>
     ${t.lines.map((l) => `
@@ -376,7 +390,7 @@ function cart() {
         <strong>${formatPrice(l.total)}</strong>
       </div>`).join('')}
     ${missing > 0 ? `<div class="hint">Ešte ${formatPrice(missing)} a máš kuriéra zadarmo 🚚 · osobný odber je vždy zadarmo</div>` : '<div class="hint">Doprava zadarmo ✓</div>'}
-    ${summary(t.subtotal, null)}
+    ${summary(t, null)}
     <a class="btn btn--block" href="#/objednavka">Pokračovať k objednávke</a>`;
   view.onclick = (e) => {
     const b = e.target.closest('[data-q]');
@@ -389,11 +403,12 @@ function cart() {
   };
 }
 
-function summary(subtotal, shipping) {
-  const total = subtotal + (shipping || 0);
+function summary(t, shipping) {
+  const total = t.goods + (shipping || 0);
   return `
     <div class="sum">
-      <div><span>Medzisúčet</span><span>${formatPrice(subtotal)}</span></div>
+      <div><span>Medzisúčet</span><span>${formatPrice(t.subtotal)}</span></div>
+      ${t.discount ? `<div class="sum__disc"><span>Vaša zľava ${ratePct(t.discountRate)} %</span><span>−${formatPrice(t.discount)}</span></div>` : ''}
       ${shipping === null ? '' : `<div><span>Doprava</span><span>${shipping ? formatPrice(shipping) : 'zadarmo'}</span></div>`}
       <div class="total"><span>${shipping === null ? 'Spolu bez dopravy' : 'Spolu'}</span><span>${formatPrice(total)}</span></div>
       <div><small>z toho DPH 23 %</small><small>${formatPrice(Math.round((total * 23) / 123))}</small></div>
@@ -421,7 +436,7 @@ const fulfilSwitch = (current, options) => `
   </div>`;
 
 function checkout() {
-  const t = cartTotals(state.cart, wines, state.account);
+  const t = cartTotals(state.cart, wines, state.account, myRate());
   if (!t.lines.length) { go('#/kosik'); return; }
   if (!state.account) { go('#/ucet?dalej=objednavka'); return; }
   const a = state.account;
@@ -451,8 +466,8 @@ function checkout() {
         <label><input type="radio" name="pay" value="card" checked> 💳 Karta</label>
         <label><input type="radio" name="pay" value="cod"> ${personFulfil === 'pickup' ? '💶 Pri odbere' : '📦 Dobierka'}</label>
       </div>
-      ${summary(t.subtotal, shipping)}
-      <button class="btn btn--block" type="submit">Odoslať objednávku · ${formatPrice(t.subtotal + shipping)}</button>
+      ${summary(t, shipping)}
+      <button class="btn btn--block" type="submit">Odoslať objednávku · ${formatPrice(t.goods + shipping)}</button>
       <p class="demo-note">Ukážka: objednávka sa nikam neodošle a nič sa neplatí.</p>
     </form>`;
   view.onclick = (e) => {
@@ -484,7 +499,7 @@ function checkout() {
 
 function placeOrder(items, fulfilment) {
   const now = new Date();
-  const order = { ...createOrder({ id: makeOrderId(W.settings.orderPrefix, now), account: state.account, items, wines, fulfilment, now }), mine: true };
+  const order = { ...createOrder({ id: makeOrderId(W.settings.orderPrefix, now), account: state.account, items, wines, fulfilment, now, rate: myRate() }), mine: true };
   state.orders = [order, ...state.orders].slice(0, 50);
   save();
   go(`#/hotovo/${order.id}`);
@@ -553,7 +568,7 @@ const timeOf = (iso) => { const d = new Date(iso); return `${d.getDate()}. ${d.g
 function orderStatus(id) {
   const o = state.orders.find((x) => x.id === id);
   if (!o) { go('#/'); return; }
-  if (o.mine && o.seen !== o.status) { o.seen = o.status; saveState(state, wineryId); }
+  if (myOrders().includes(o) && o.seen !== o.status) { o.seen = o.status; saveState(state, wineryId, SCOPE); }
   const steps = TIMELINE[o.fulfilment.type];
   const cur = ORDER.indexOf(o.status);
   const n = notificationFor(o, W.settings, new Date());
@@ -573,10 +588,11 @@ function orderStatus(id) {
     <div class="box"><p>${fulfilSentence(o)}</p></div>
     <div class="sum">
       ${o.lines.map((l) => `<div><span>${l.qty}× ${esc(shortName(l.name))}</span><span>${formatPrice(l.unit * l.qty)}</span></div>`).join('')}
+      ${o.totals.discount ? `<div class="sum__disc"><span>Zľava ${ratePct(o.totals.discountRate)} %</span><span>−${formatPrice(o.totals.discount)}</span></div>` : ''}
       ${o.totals.shipping ? `<div><span>Doprava</span><span>${formatPrice(o.totals.shipping)}</span></div>` : ''}
       <div class="total"><span>Spolu s DPH</span><span>${formatPrice(o.totals.gross)}</span></div>
     </div>
-    <a class="btn btn--ghost btn--block" href="#/admin/obj/${esc(o.id)}">Ukážka: otvoriť ako vinárstvo →</a>`;
+    <a class="btn btn--ghost btn--block" href="${APP ? `${appUrl('vinarstvo')}#/admin/obj/${esc(o.id)}` : `#/admin/obj/${esc(o.id)}`}" ${APP ? 'target="_blank" rel="noopener"' : ''}>Ukážka: otvoriť ako vinárstvo →</a>`;
 }
 
 function ordersList(list, emptyHtml) {
@@ -617,16 +633,17 @@ function account(params) {
       </div>
       ${!companyMode() ? `<h2>Moje objednávky</h2>${ordersList(myOrders(), '<p class="muted">Zatiaľ žiadne objednávky.</p>')}` : ''}
       <button class="btn btn--ghost btn--block" data-edit style="margin-top:14px">Upraviť údaje</button>
-      <button class="btn btn--ghost btn--block" data-switch style="margin-top:10px">${companyMode() ? 'Nakupovať pre seba' : 'Nakupovať pre firmu'}</button>
-      <a class="btn btn--ghost btn--block" href="#/admin" style="margin-top:10px">Vstup pre vinárstvo</a>
+      ${myRate() ? `<div class="hint hint--gold">Vaša zľava ${ratePct(myRate())} % sa uplatní automaticky na celú objednávku.</div>` : ''}
+      ${APP ? '' : `<button class="btn btn--ghost btn--block" data-switch style="margin-top:10px">${companyMode() ? 'Nakupovať pre seba' : 'Nakupovať pre firmu'}</button>
+      <a class="btn btn--ghost btn--block" href="#/admin" style="margin-top:10px">Vstup pre vinárstvo</a>`}
       <p style="text-align:center"><button class="link" data-logout>Odhlásiť sa</button></p>
       <p class="demo-note">Ukážka: údaje sú uložené iba v tomto telefóne.</p>`;
     view.onclick = (e) => {
       if (e.target.closest('[data-edit]')) { accountDraft = { ...state.account, _editing: true }; account(params); }
       if (e.target.closest('[data-logout]')) {
-        if (s.demo) state.orders = state.orders.filter((o) => !o.mine);
-        state.account = null; state.mode = null; accountDraft = null; b2bDraft = null;
-        save(); toast('Odhlásené'); go('#/vitaj');
+        if (s.demo) state.orders = state.orders.filter((o) => customerKey(o.customer) !== customerKey(s));
+        state.account = null; state.mode = APP === 'firma' ? 'company' : APP === 'zakaznik' ? 'person' : null; accountDraft = null; b2bDraft = null;
+        save(); toast('Odhlásené'); go(APP ? '#/' : '#/vitaj');
       }
       if (e.target.closest('[data-switch]')) {
         state.mode = companyMode() ? 'person' : 'company';
@@ -726,7 +743,7 @@ function bcard(w, lastQty) {
         <a class="bcard__name" href="#/vino/${w.slug}">${esc(shortName(w.name))}</a>
         <div class="bcard__meta">${t ? `${COLOR[t.color]} · ${SWEET[t.sweetness].toLowerCase()} · ${BODY[t.body].toLowerCase()} telo` : ''}</div>
         ${t ? `<p class="bcard__pitch">${t.foods.length ? `Ponúknite k: ${t.foods.map((f) => FOOD[f]).join(', ')}<br>` : ''}Podávať pri ${servingTemp(t)}</p>` : ''}
-        <div class="bcard__price"><strong>${formatPrice(netPrice(w, state.account))}</strong> bez DPH / fľ.
+        <div class="bcard__price"><strong>${formatPrice(netPrice(w, state.account, myRate()))}</strong> bez DPH / fľ.
           <span class="stock ${sold ? 'stock--out' : ''}">${sold ? 'Vypredané' : w.stock ? `Skladom ${w.stock} ks` : 'Skladom'}</span></div>
         ${sold ? '' : `
         <div class="bcard__qty">
@@ -738,7 +755,7 @@ function bcard(w, lastQty) {
 }
 
 function updateBar() {
-  const t = orderTotals(b2bDraft, wines, state.account);
+  const t = orderTotals(b2bDraft, wines, state.account, myRate());
   const b = document.getElementById('obBottles');
   if (!b) return;
   b.textContent = t.bottles ? bottlesText(t.bottles) : 'Zatiaľ nič';
@@ -763,6 +780,7 @@ function firmaHome() {
       <div class="eyebrow">Firemná objednávka${a.demo ? ' · demo účet' : ''}</div>
       <h1>${esc(a.companyName)}</h1>
       <p>${esc(a.city || '')} · rozvoz ${region.days.map((d) => DAY_SHORT[d]).join(' a ')}, objednávky do ${W.settings.cutoffHour}:00 deň vopred</p>
+      <span class="bhero__disc">Vaša zľava ${ratePct(myRate())} % na celú objednávku</span>
       ${next ? `<a class="bhero__next" href="#/stav/${esc(next.id)}">${FULFIL_ICON[next.fulfilment.type]} ${esc(statusLabel(next))}: <strong>${formatWhen(next.fulfilment.date)}</strong>, ${esc(next.fulfilment.window)}</a>` : ''}
       ${last ? `<div class="bhero__last"><span>Posledná objednávka<br><strong>${bottlesText(last.totals.bottles)} · ${last.fulfilment.date ? formatDay(last.fulfilment.date) : ''}</strong></span><button class="btn btn--gold" data-repeat>Zopakovať</button></div>` : ''}
     </section>
@@ -806,8 +824,9 @@ function firmaHome() {
 function firmaTermin() {
   requireCompany();
   ensureDraft();
-  const t = orderTotals(b2bDraft, wines, state.account);
+  const t = orderTotals(b2bDraft, wines, state.account, myRate());
   if (!t.bottles) { go('#/firma'); return; }
+  const listNet = Math.round((t.listGross * 100) / (100 + VAT_RATE));
   const a = state.account;
   const now = new Date();
   const deliveries = deliverySlots(a.region, now, 3, { regions: W.regions, cutoffHour: W.settings.cutoffHour });
@@ -835,6 +854,7 @@ function firmaTermin() {
     </div>
     <div class="sum">
       ${t.lines.map((l) => `<div><span>${l.qty}× ${esc(shortName(l.wine.name))}</span><span>${formatPrice(l.unitNet * l.qty)}</span></div>`).join('')}
+      ${t.discount ? `<div class="sum__disc"><span>Vaša zľava ${ratePct(t.discountRate)} %</span><span>−${formatPrice(listNet - t.net)}</span></div>` : ''}
       <div class="total"><span>Spolu bez DPH</span><span>${formatPrice(t.net)}</span></div>
       <div><small>DPH 23 %</small><small>${formatPrice(t.vat)}</small></div>
       <div><strong>S DPH</strong><strong>${formatPrice(t.gross)}</strong></div>
@@ -876,7 +896,7 @@ function go(hash) {
 }
 
 const adminCtx = () => ({
-  view, state, W, wineryId, index, save, go, toast, esc, formatPrice, shortName, imgOf, notify, bottlesText,
+  view, state, W, wineryId, index, save, go, toast, esc, formatPrice, shortName, imgOf, notify, bottlesText, APP, appUrl,
   reload: () => location.reload(),
 });
 
@@ -887,16 +907,19 @@ function route() {
   document.body.classList.remove('has-obar', 'no-tabs');
   const { parts, params } = parseHash();
   let [page, arg, arg2] = parts;
+  if (APP === 'vinarstvo' && page !== 'admin') { go('#/admin'); return; }
+  if (APP && APP !== 'vinarstvo' && page === 'admin') { location.href = `${appUrl('vinarstvo')}#/admin`; return; }
   if (page === 'admin') {
     tabSet = 'admin';
-    activeTab = { priprava: 'priprava', data: 'data' }[arg] || 'admin';
+    activeTab = { priprava: 'priprava', data: 'data', odberatelia: 'odberatelia' }[arg] || 'admin';
     updateChrome();
     renderAdmin(adminCtx(), parts.slice(1), params);
     window.scrollTo(0, 0);
     return;
   }
-  if (!state.age) { ageGate(); return; }
-  if (!state.mode || page === 'vitaj') { welcome(); return; }
+  if (!state.age && APP !== 'firma') { ageGate(); return; }
+  if (!APP && (!state.mode || page === 'vitaj')) { welcome(); return; }
+  if (APP && page === 'vitaj') page = undefined;
   if (companyMode() && (!page || page === 'kosik' || page === 'objednavka')) page = 'firma';
   if (!companyMode() && page === 'firma') page = undefined;
   tabSet = companyMode() ? 'company' : 'person';
@@ -927,6 +950,17 @@ function route() {
   view.focus?.({ preventScroll: true });
 }
 
+function lockApp() {
+  if (APP === 'firma') {
+    state.mode = 'company';
+    if (!isCompany(state.account)) enterDemoCompany();
+    saveState(state, wineryId, SCOPE);
+  } else if (APP === 'zakaznik') {
+    state.mode = 'person';
+    if (isCompany(state.account)) state.account = null;
+  }
+}
+
 async function fetchText(url) {
   const r = await fetch(url, { cache: 'no-store' });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -940,7 +974,7 @@ async function start() {
     try { stored = localStorage.getItem('winery'); } catch { /* bez úložiska */ }
     wineryId = pickWineryId(location.search, stored, index.map((x) => x.id));
     try { localStorage.setItem('winery', wineryId); } catch { /* bez úložiska */ }
-    state = loadState(wineryId);
+    state = loadState(wineryId, SCOPE);
     const entry = index.find((x) => x.id === wineryId);
     W = await loadWinery(wineryId, { fetchText, sheetId: state.sheetId || entry?.sheetId });
     wines = W.wines;
@@ -951,8 +985,16 @@ async function start() {
     view.innerHTML = `<div class="empty"><span>📡</span>Nepodarilo sa načítať vína. Skontroluj pripojenie a skús znova.<br><small>${esc(e.message)}</small></div>`;
     return;
   }
+  lockApp();
   updateChrome();
   window.addEventListener('hashchange', route);
+  // Ukážka v troch oknách: zmena v jednej appke (objednávka, stav, zľava) sa hneď prejaví v ostatných.
+  window.addEventListener('storage', (e) => {
+    if (e.key && !e.key.startsWith(`${wineryId}.`)) return;
+    state = loadState(wineryId, SCOPE);
+    lockApp();
+    route();
+  });
   route();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 }

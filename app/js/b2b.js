@@ -1,12 +1,13 @@
 // Firemná objednávka: ceny bez DPH, počty po kartónoch, predvyplnenie z poslednej objednávky.
-import { unitPrice, VAT_RATE } from './shop.js';
+import { discountRate, unitPrice, VAT_RATE } from './shop.js';
 
 export const CARTON = 6;
 export const MAX_QTY = 600;
 
 const withoutVat = (gross) => Math.round((gross * 100) / (100 + VAT_RATE));
 
-export const netPrice = (wine, account) => withoutVat(unitPrice(wine, account));
+/** Cena za fľašu bez DPH po zľave odberateľa (na zobrazenie). */
+export const netPrice = (wine, account, rate = discountRate(account)) => withoutVat(unitPrice(wine, account, rate));
 
 export function clampQty(v) {
   const n = Math.floor(Number(v));
@@ -30,18 +31,20 @@ export function prefill(lastOrder, wines) {
   return out;
 }
 
-export function orderTotals(items, wines, account) {
+/** Firemná objednávka: cenníkové ceny, zľava odberateľa na celú objednávku, súčty s DPH aj bez. */
+export function orderTotals(items, wines, account, rate = discountRate(account)) {
   const lines = [];
   for (const [id, raw] of Object.entries(items || {})) {
     const wine = wines.find((x) => String(x.id) === String(id));
     const qty = clampQty(raw);
     if (!wine || wine.inStock === false || qty === 0) continue;
-    const gross = unitPrice(wine, account);
-    lines.push({ wine, qty, unitNet: withoutVat(gross), gross: gross * qty });
+    lines.push({ wine, qty, unit: wine.price, unitNet: withoutVat(wine.price), total: wine.price * qty });
   }
-  const gross = lines.reduce((s, l) => s + l.gross, 0);
+  const listGross = lines.reduce((s, l) => s + l.total, 0);
+  const discount = Math.round(listGross * rate);
+  const gross = listGross - discount;
   const net = withoutVat(gross);
-  return { lines, bottles: lines.reduce((s, l) => s + l.qty, 0), net, vat: gross - net, gross };
+  return { lines, bottles: lines.reduce((s, l) => s + l.qty, 0), listGross, discountRate: rate, discount, net, vat: gross - net, gross };
 }
 
 export function servingTemp(t) {

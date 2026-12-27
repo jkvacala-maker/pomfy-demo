@@ -31,6 +31,11 @@ test('createOrder snapshots lines and totals', () => {
   const c = mk(company, { type: 'delivery', date: '2027-01-06', window: '8:00 – 11:00' });
   assert.equal(c.totals.gross, 6 * 850 + 2 * 1700);
   assert.equal(c.totals.net + c.totals.vat, c.totals.gross);
+  assert.equal(c.totals.discountRate, 0.15);
+  const vip = createOrder({ id: 'T-9', account: person, items: { a: 6 }, wines, fulfilment: { type: 'courier' }, now, rate: 0.25 });
+  assert.equal(vip.totals.discount, 1500);
+  assert.equal(vip.totals.gross, 4500 + 490);
+  assert.equal(vip.lines[0].unit, 1000);
 });
 
 test('ready only after everything is picked', () => {
