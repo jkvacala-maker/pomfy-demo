@@ -52,3 +52,24 @@ test('serving temperature by colour and body', () => {
   assert.equal(servingTemp({ color: 'red', body: 3 }), '16 – 18 °C');
   assert.equal(servingTemp({ color: 'rose', body: 1 }), '8 – 10 °C');
 });
+
+test('demo company is a valid company account', async () => {
+  const { DEMO_COMPANY } = await import('../app/js/b2b.js');
+  const { validateAccount } = await import('../app/js/shop.js');
+  assert.equal(DEMO_COMPANY.type, 'company');
+  assert.equal(validateAccount(DEMO_COMPANY).ok, true);
+});
+
+test('demo order: past delivered Wednesday, real in-stock wines', async () => {
+  const { demoOrder } = await import('../app/js/b2b.js');
+  const { readFileSync } = await import('node:fs');
+  const real = JSON.parse(readFileSync(new URL('../app/data/products.json', import.meta.url), 'utf8'));
+  const o = demoOrder(real, new Date(2026, 11, 27, 10));
+  assert.equal(o.slot.date, '2026-12-16');
+  const ids = Object.keys(o.items);
+  assert.ok(ids.length >= 3);
+  assert.ok(ids.every((id) => real.find((w) => String(w.id) === id && w.inStock !== false)));
+  assert.ok(Object.values(o.items).every((q) => q % 6 === 0));
+  assert.equal(o.bottles, Object.values(o.items).reduce((a, b) => a + b, 0));
+  assert.ok(o.gross > 0 && typeof o.id === 'string');
+});

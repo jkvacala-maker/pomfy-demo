@@ -1,5 +1,5 @@
 // Všetko network-first (nová verzia hneď po nasadení), cache je záloha pre offline.
-const CACHE = 'pomfy-v2';
+const CACHE = 'pomfy-v3';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/shop.js', 'js/recommend.js', 'js/delivery.js', 'js/b2b.js',
   'data/products.json', 'data/taste.json', 'img/logo.svg', 'img/icon-192.png', 'manifest.webmanifest'];
 

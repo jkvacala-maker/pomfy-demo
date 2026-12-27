@@ -39,9 +39,15 @@ if (MODE === null) {
   go('#/', 'welcome');
   expect('welcome shown', view.innerHTML.includes('Ako u nás nakupujete?'));
   click({ s: '[data-mode]', el: { dataset: { mode: 'company' } } });
-  expect('company without account goes to registration', location.hash === '#/ucet?dalej=firma');
-  go('#/ucet?dalej=firma', 'company registration');
-  expect('registration has region select', view.innerHTML.includes('Región rozvozu') && view.innerHTML.includes('Adresa prevádzky'));
+  expect('company goes straight to order', location.hash === '#/firma');
+  expect('demo company saved', JSON.parse(mem.get('pomfy.account')).companyName === 'Pomfy Demo s.r.o.');
+  expect('demo order saved', JSON.parse(mem.get('pomfy.orders')).length === 1);
+  go('#/firma', 'demo firma home');
+  expect('demo home prefilled', view.innerHTML.includes('demo účet') && view.innerHTML.includes('naposledy 12 ks') && view.innerHTML.includes('Zopakovať'));
+  go('#/firma/termin', 'demo booking');
+  expect('demo booking to Vinosady', view.innerHTML.includes('Pezinská 7, Vinosady'));
+  go('#/ucet', 'demo account');
+  expect('demo account label', view.innerHTML.includes('Ukážkový firemný účet'));
   console.log(failed ? `FAILED ${failed}` : 'SMOKE PASS');
   process.exit(failed ? 1 : 0);
 }

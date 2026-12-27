@@ -3,7 +3,7 @@ import { QUESTIONS, recommend } from './recommend.js';
 import { cartTotals, formatPrice, isCompany, unitPrice, validateAccount, FREE_SHIPPING_FROM, COMPANY_DISCOUNT } from './shop.js';
 import { loadState, saveState } from './store.js';
 import { deliverySlots, formatDay, formatWhen, isoDate, regionOf, REGIONS } from './delivery.js';
-import { CARTON, clampQty, netPrice, orderTotals, prefill, servingTemp, step } from './b2b.js';
+import { CARTON, clampQty, DEMO_COMPANY, demoOrder, netPrice, orderTotals, prefill, servingTemp, step } from './b2b.js';
 
 const view = document.getElementById('view');
 const state = loadState();
@@ -329,7 +329,7 @@ function account(params) {
     view.innerHTML = `
       <h1>Môj účet</h1>
       <div class="box">
-        <div class="eyebrow">${isCompany(s) ? 'Firemný zákazník' : 'Súkromná osoba'}</div>
+        <div class="eyebrow">${s.demo ? 'Ukážkový firemný účet' : isCompany(s) ? 'Firemný zákazník' : 'Súkromná osoba'}</div>
         <p><strong>${esc(s.name)}</strong><br>${esc(s.email)}</p>
         ${isCompany(s) ? `<p>${esc(s.companyName)}<br>IČO ${esc(s.ico)} · DIČ ${esc(s.dic)}${s.icDph ? ` · IČ DPH ${esc(s.icDph)}` : ''}</p>
         <p>Prevádzka: ${esc(s.address || '–')}, ${esc(s.city || '')}<br>Rozvoz: ${esc(regionOf(s.region).label)}</p>` : ''}
@@ -341,11 +341,12 @@ function account(params) {
       <p class="demo-note">Ukážka: údaje sú uložené iba v tomto telefóne.</p>`;
     view.onclick = (e) => {
       if (e.target.closest('[data-edit]')) { accountDraft = { ...state.account, _editing: true }; account(params); }
-      if (e.target.closest('[data-logout]')) { state.account = null; state.mode = null; accountDraft = null; b2bDraft = null; save(); toast('Odhlásené'); go('#/vitaj'); }
+      if (e.target.closest('[data-logout]')) { if (s.demo) state.orders = []; state.account = null; state.mode = null; accountDraft = null; b2bDraft = null; save(); toast('Odhlásené'); go('#/vitaj'); }
       if (e.target.closest('[data-switch]')) {
         state.mode = companyMode() ? 'person' : 'company';
+        if (companyMode()) enterDemoCompany();
         save();
-        go(companyMode() ? (isCompany(state.account) ? '#/firma' : '#/ucet?dalej=firma') : '#/');
+        go(companyMode() ? '#/firma' : '#/');
       }
     };
     return;
@@ -487,8 +488,9 @@ function welcome() {
     const b = e.target.closest('[data-mode]');
     if (!b) return;
     state.mode = b.dataset.mode;
+    if (companyMode()) enterDemoCompany();
     save();
-    go(companyMode() ? (isCompany(state.account) ? '#/firma' : '#/ucet?dalej=firma') : '#/');
+    go(companyMode() ? '#/firma' : '#/');
   };
 }
 
@@ -508,10 +510,17 @@ function addToOrder(id, qty) {
   toast(`Do objednávky: +${bottlesText(qty)}`);
 }
 
+// V deme sa firma neregistruje: prihlási sa ukážková Pomfy Demo s.r.o. s jednou doručenou objednávkou.
+function enterDemoCompany() {
+  if (isCompany(state.account)) return;
+  state.account = { ...DEMO_COMPANY };
+  if (!state.orders.length) state.orders = [demoOrder(wines, new Date())];
+  b2bDraft = null;
+}
+
 function requireCompany() {
-  if (isCompany(state.account)) return true;
-  go('#/ucet?dalej=firma');
-  return false;
+  if (!isCompany(state.account)) { enterDemoCompany(); save(); }
+  return true;
 }
 
 function upcoming() {
@@ -563,7 +572,7 @@ function firmaHome() {
   document.body.classList.add('has-obar');
   view.innerHTML = `
     <section class="bhero">
-      <div class="eyebrow">Firemná objednávka</div>
+      <div class="eyebrow">Firemná objednávka${a.demo ? ' · demo účet' : ''}</div>
       <h1>${esc(a.companyName)}</h1>
       <p>${esc(a.city || '')} · rozvoz ${region.days.map((d) => DAY_SHORT[d]).join(' a ')}, objednávky do 14:00 deň vopred</p>
       ${next ? `<div class="bhero__next">🚚 Najbližší rozvoz <strong>${formatWhen(next.slot.date)}</strong>, ${esc(next.slot.window)}</div>` : ''}
