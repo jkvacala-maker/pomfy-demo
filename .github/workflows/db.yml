@@ -1,7 +1,7 @@
 name: Database
 on:
   push:
-    paths: ['supabase/**', 'tools/seed_sql.mjs', '.github/workflows/db.yml']
+    paths: ['supabase/**', 'tools/seed_sql.mjs', 'app/js/platform/**', 'tests/integration/**', '.github/workflows/db.yml']
   workflow_dispatch:
 jobs:
   db-test:
@@ -16,6 +16,13 @@ jobs:
       - run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,inbucket
       - run: supabase db reset
       - run: supabase test db
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Web platformy proti skutočnému lokálnemu Supabase (rovnaké dotazy ako appka).
+      - run: |
+          eval "$(supabase status -o env)"
+          API_URL="$API_URL" ANON_KEY="$ANON_KEY" SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" node tests/integration/platform-live.mjs
 
   db-deploy:
     needs: db-test

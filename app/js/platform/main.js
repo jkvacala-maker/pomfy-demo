@@ -4,6 +4,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import * as M from './model.js';
 import { esc, field, select, formData, toast, errorBox, STATUS_CLASS, ICON, TYPE, copyBox, copy, mailto } from './ui.js';
 import { renderStaff } from './staff.js';
+import * as D from './data.js';
 import { cartTotals, configurePricing, formatPrice } from '../shop.js';
 import { orderTotals, CARTON, netPrice, step, clampQty } from '../b2b.js';
 import { deliverySlots, pickupSlots, formatDay, formatWhen } from '../delivery.js';
@@ -33,20 +34,7 @@ export function go(hash) {
 async function loadMe() {
   S.user = api.auth.user();
   if (!S.user) { Object.assign(S, { profile: null, access: [], links: [], orgs: [], platformAdmin: false, loaded: true }); return; }
-  const uid = S.user.id;
-  const [profile, access, orgs, platformAdmin] = await Promise.all([
-    api.select('profiles', { user_id: `eq.${uid}`, select: 'name,phone' }),
-    api.rpc('my_access'),
-    api.select('org_members', { user_id: `eq.${uid}`, select: 'role,organizations(id,name,ico,dic,address,city)' }),
-    api.rpc('is_platform_admin').catch(() => false),
-  ]);
-  S.profile = profile[0] || null;
-  S.access = access || [];
-  S.orgs = (orgs || []).filter((o) => o.organizations).map((o) => ({ ...o.organizations, role: o.role }));
-  S.platformAdmin = platformAdmin === true;
-  const orgIds = S.orgs.map((o) => o.id);
-  const who = orgIds.length ? { or: `(user_id.eq.${uid},org_id.in.(${orgIds.join(',')}))` } : { user_id: `eq.${uid}` };
-  S.links = await api.select('customer_links', { ...who, select: 'id,winery_id,user_id,org_id,status,discount_rate,region_id,wineries(id,slug,name,short_name,visibility,logo_path,color_main,color_accent)' });
+  Object.assign(S, await D.me(api, S.user.id));
   S.loaded = true;
 }
 const linkFor = (wineryId, as) => S.links.find((l) => l.winery_id === wineryId && (as === 'me' ? l.user_id === S.user.id && !l.org_id : l.org_id === as));
@@ -136,7 +124,7 @@ function wineryCard(w, note = '') {
 async function home() {
   brand(null);
   tabs(TABS.shop, 'domov');
-  const pub = await api.select('wineries', { visibility: 'eq.public', select: 'id,slug,name,short_name,color_main', order: 'name' });
+  const pub = await D.publicWineries(api);
   const mine = new Map();
   for (const l of S.links) if (l.wineries) mine.set(l.winery_id, { w: l.wineries, links: [...(mine.get(l.winery_id)?.links || []), l] });
   const others = pub.filter((w) => !mine.has(w.id) && !S.access.find((a) => a.winery_id === w.id));
@@ -167,7 +155,7 @@ async function home() {
     const d = formData(e.target);
     if (!String(d.name || '').trim()) { toast('Zadajte meno'); return; }
     try {
-      await api.upsert('profiles', { user_id: S.user.id, name: d.name.trim(), phone: String(d.phone || '').trim() }, 'user_id');
+      await D.saveProfile(api, S.user.id, d);
       await loadMe();
       toast('Uložené');
       route();
@@ -193,15 +181,8 @@ async function join(slug, code, org) {
 
 // Vinárstvo a nákup ---------------------------------------------------------------------------------
 async function loadWinery(slug) {
-  const rows = await api.select('wineries', { slug: `eq.${slug}`, select: 'id,slug,name,short_name,about,address,city,phone,email,logo_path,color_main,color_accent,visibility,company_discount,shipping,free_from,cutoff_hour,order_prefix' });
-  const w = rows[0];
-  if (!w) return null;
-  const [wines, regions, pickup] = await Promise.all([
-    api.select('wines', { winery_id: `eq.${w.id}`, active: 'eq.true', select: 'id,slug,name,category,price,regular_price,image,summary,description,available,taste', order: 'sort,name' }),
-    api.select('delivery_regions', { winery_id: `eq.${w.id}`, select: 'id,code,name,days,windows', order: 'sort' }),
-    api.select('pickup_hours', { winery_id: `eq.${w.id}`, select: 'weekday,opens,closes' }),
-  ]);
-  return { w, wines: wines.map(M.toWine), regions: regions.map(M.toRegion), pickup: M.toPickup(pickup) };
+  const w = await D.wineryBySlug(api, slug);
+  return w ? { w, ...(await D.catalog(api, w.id)) } : null;
 }
 
 /** Kto nakupuje, s akým vzťahom a zľavou. */
@@ -369,11 +350,7 @@ async function checkoutScreen(slug) {
 }
 
 // Objednávky zákazníka --------------------------------------------------------------------------------------
-async function myOrdersQuery(extra = {}) {
-  const orgIds = S.orgs.map((o) => o.id);
-  const who = orgIds.length ? { or: `(placed_by.eq.${S.user.id},org_id.in.(${orgIds.join(',')}))` } : { placed_by: `eq.${S.user.id}` };
-  return api.select('orders', { ...who, select: '*,wineries(slug,short_name)', order: 'created_at.desc', ...extra });
-}
+const myOrdersQuery = (extra = {}) => D.myOrders(api, S.user.id, S.orgs.map((o) => o.id), extra);
 
 async function ordersScreen() {
   brand(null);
@@ -399,7 +376,7 @@ async function orderScreen(id) {
   tabs(TABS.shop, 'objednavky');
   const [rows, events] = await Promise.all([
     myOrdersQuery({ id: `eq.${id}` }),
-    api.select('order_events', { order_id: `eq.${id}`, select: 'status,note,at', order: 'at' }),
+    D.orderEvents(api, id),
   ]);
   const r = rows[0];
   if (!r) { view.innerHTML = '<div class="empty"><span>🔍</span>Objednávka sa nenašla.</div>'; return; }
@@ -497,7 +474,7 @@ function accountScreen() {
     e.preventDefault();
     const d = formData(e.target);
     try {
-      await api.upsert('profiles', { user_id: S.user.id, name: String(d.name || '').trim(), phone: String(d.phone || '').trim() }, 'user_id');
+      await D.saveProfile(api, S.user.id, d);
       await loadMe();
       toast('Uložené');
     } catch (err) { toast(err.message); }

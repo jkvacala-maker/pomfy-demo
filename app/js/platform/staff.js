@@ -1,5 +1,6 @@
 // Winery Staff: objednávky a príprava, sklad, odberatelia, prehľad predaja, vína, tím a nastavenia vinárstva.
 import * as M from './model.js';
+import * as D from './data.js';
 import { esc, field, select, formData, toast, STATUS_CLASS, ICON, TYPE, copyBox, mailto } from './ui.js';
 import { formatPrice } from '../shop.js';
 import { formatDay, isoDate } from '../delivery.js';
@@ -28,8 +29,7 @@ export async function renderStaff(ctx, parts, params) {
     ctx.view.innerHTML = '<div class="empty"><span>🔒</span>K správe tohto vinárstva nemáte prístup.</div><a class="btn btn--ghost btn--block" href="#/">Domov</a>';
     return;
   }
-  const rows = await ctx.api.select('wineries', { slug: `eq.${slug}`, select: 'id,slug,name,short_name,about,address,city,phone,email,logo_path,color_main,color_accent,visibility,company_discount,shipping,free_from,cutoff_hour,order_prefix' });
-  const w = rows[0];
+  const w = await D.wineryBySlug(ctx.api, slug);
   const c = { ...ctx, w, slug, owner: access.role === 'owner', base: `#/admin/${slug}` };
   ctx.brand(w);
   const active = { obj: 'obj', sklad: 'sklad', odberatelia: 'odberatelia', prehlad: 'prehlad', nastavenia: 'nastavenia' }[page] || 'obj';
@@ -49,7 +49,7 @@ const hero = (c, title) => `<div class="eyebrow">Winery Staff · ${esc(c.w.short
 
 // Objednávky ------------------------------------------------------------------------------------------
 async function inbox(c, params) {
-  const rows = await c.api.select('orders', { winery_id: `eq.${c.w.id}`, select: '*', order: 'created_at.desc', limit: 300 });
+  const rows = await D.wineryOrders(c.api, c.w.id);
   const all = rows.map(M.orderView);
   const f = params.get('filter') || 'aktivne';
   const [, , test] = FILTERS.find((x) => x[0] === f) || FILTERS[0];
@@ -77,12 +77,9 @@ async function inbox(c, params) {
 }
 
 async function orderDetail(c, id) {
-  const [rows, events] = await Promise.all([
-    c.api.select('orders', { id: `eq.${id}`, winery_id: `eq.${c.w.id}`, select: '*' }),
-    c.api.select('order_events', { order_id: `eq.${id}`, select: 'status,note,at', order: 'at' }),
-  ]);
-  if (!rows[0]) { c.view.innerHTML = '<div class="empty"><span>🔍</span>Objednávka sa nenašla.</div>'; return; }
-  const o = M.orderView(rows[0]);
+  const [row, events] = await Promise.all([D.wineryOrder(c.api, c.w.id, id), D.orderEvents(c.api, id)]);
+  if (!row) { c.view.innerHTML = '<div class="empty"><span>🔍</span>Objednávka sa nenašla.</div>'; return; }
+  const o = M.orderView(row);
   const f = o.fulfilment;
   const picking = ['new', 'preparing'].includes(o.status);
   const next = o.status === 'cancelled' ? null : nextAction(o);
@@ -127,10 +124,7 @@ async function orderDetail(c, id) {
 const LEVEL = { ok: ['', 'na sklade'], low: ['stock--low', 'dochádza'], out: ['stock--out', 'vypredané'], untracked: ['stock--none', 'nesleduje sa'] };
 
 async function stock(c) {
-  const [rows, moves] = await Promise.all([
-    c.api.rpc('stock_overview', { p_winery: c.w.id }),
-    c.api.select('stock_moves', { winery_id: `eq.${c.w.id}`, select: 'kind,delta,stock_after,note,at,wines(name)', order: 'at.desc', limit: 30 }),
-  ]);
+  const { rows, moves } = await D.stockData(c.api, c.w.id);
   const low = rows.filter((r) => M.stockLevel(r) === 'low').length;
   const out = rows.filter((r) => M.stockLevel(r) === 'out').length;
   const tracked = rows.filter((r) => r.stock !== null);
@@ -183,10 +177,7 @@ async function stock(c) {
 
 // Odberatelia ---------------------------------------------------------------------------------------------
 async function customers(c, params) {
-  const [list, regions] = await Promise.all([
-    c.api.rpc('winery_customers', { p_winery: c.w.id }),
-    c.api.select('delivery_regions', { winery_id: `eq.${c.w.id}`, select: 'id,name', order: 'sort' }),
-  ]);
+  const { list, regions } = await D.customersData(c.api, c.w.id);
   const std = Number(c.w.company_discount) || 0;
   const invite = params.get('pozvanka');
   c.view.innerHTML = `
@@ -237,7 +228,7 @@ async function customers(c, params) {
 
 // Prehľad predaja -----------------------------------------------------------------------------------------
 async function overview(c) {
-  const month = M.salesRows(await c.api.rpc('sales_daily', { p_winery: c.w.id, p_days: 30 }));
+  const month = M.salesRows(await D.sales(c.api, c.w.id, 30));
   const rows = month.slice(0, 14);
   const [today, yesterday] = month;
   const week = sumDays(month.slice(0, 7));
@@ -263,11 +254,7 @@ async function overview(c) {
 
 // Nastavenia: vinárstvo, vína, tím ---------------------------------------------------------------------------
 async function settings(c, params) {
-  const [wines, team, code] = await Promise.all([
-    c.api.select('wines', { winery_id: `eq.${c.w.id}`, select: 'id,slug,name,category,price,image,summary,active,available,sort', order: 'sort,name' }),
-    c.api.rpc('winery_team', { p_winery: c.w.id }),
-    c.api.rpc('winery_join_code', { w: c.w.id }),
-  ]);
+  const { wines, team, code } = await D.settingsData(c.api, c.w.id);
   const w = c.w;
   const invite = params.get('pozvanka');
   const shopLink = `${c.BASE}#/v/${w.slug}`;
