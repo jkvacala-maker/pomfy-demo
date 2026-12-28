@@ -13,7 +13,8 @@ create table profiles (
 );
 alter table profiles enable row level security;
 revoke all on profiles from anon, authenticated;
-grant select, insert (user_id, name, phone), update (name, phone) on profiles to authenticated;
+-- upsert z appky (on conflict do update) nastavuje aj user_id; zmenu na cudzie id zastaví policy.
+grant select, insert (user_id, name, phone), update (user_id, name, phone) on profiles to authenticated;
 create policy profiles_own on profiles for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 -- Objednávka -------------------------------------------------------------------
