@@ -18,6 +18,21 @@ export function parseAuthHash(hash) {
   return { access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: Number(p.get('expires_in')) || 3600, expires_at: Number(p.get('expires_at')) || null };
 }
 
+/** Chyba prihlásenia po slovensky: z adresy po kliknutí na odkaz (#error=…) alebo zo správy servera. */
+export function authError(text) {
+  const raw = String(text || '');
+  if (!raw) return null;
+  const p = new URLSearchParams(raw.replace(/^[#?]/, '').replace(/^\/[^?#]*\?/, ''));
+  const code = p.get('error_code') || '';
+  const desc = p.get('error_description') || (p.has('error') ? p.get('error') : '');
+  const msg = `${code} ${desc}`.trim() || (/^[#?]|[=&]/.test(raw) ? '' : raw);
+  if (!msg) return null;
+  if (/otp_expired|invalid or has expired|has expired or is invalid/i.test(msg)) return 'Odkaz alebo kód je neplatný alebo už bol použitý. Pošlite si nový e-mail a kliknite len na najnovší odkaz.';
+  if (/rate limit|only request this after/i.test(msg)) return 'Príliš veľa e-mailov za krátky čas. Skúste to znova o hodinu (pilot má limit pár prihlasovacích e-mailov za hodinu).';
+  if (/not authorized/i.test(msg)) return 'Na tento e-mail zatiaľ nevieme poslať prihlásenie: pilot posiela e-maily len pozvaným testerom (členom tímu v Supabase).';
+  return desc || msg;
+}
+
 export class ApiError extends Error {
   constructor(message, status, code) {
     super(message);

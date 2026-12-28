@@ -1,5 +1,5 @@
 // Vínna platforma: prihlásenie, vinárstva, nákup (osoba / firma), objednávky. Winery Staff je v staff.js.
-import { createApi, parseAuthHash } from './api.js';
+import { createApi, parseAuthHash, authError } from './api.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import * as M from './model.js';
 import { esc, field, select, formData, toast, errorBox, STATUS_CLASS, ICON, TYPE, copyBox, copy, mailto } from './ui.js';
@@ -61,6 +61,7 @@ export function tabs(items, active) {
 }
 
 // Prihlásenie -------------------------------------------------------------------------------------
+let loginNotice = '';
 function login(params) {
   brand(null);
   tabs([], '');
@@ -69,10 +70,11 @@ function login(params) {
     <section class="welcome">
       <div class="eyebrow">Vínna platforma · pilot</div>
       <h1>Prihlásenie</h1>
-      <p class="muted">Bez hesla: pošleme vám e-mail s kódom a odkazom.</p>
+      <p class="muted">Bez hesla: pošleme vám e-mail s prihlasovacím odkazom.</p>
+      ${loginNotice ? `<p class="notice notice--err" role="alert">${esc(loginNotice)}</p>` : ''}
       ${email ? `
         <form id="code" novalidate>
-          <p>E-mail sme poslali na <strong>${esc(email)}</strong>. Zadajte 6-miestny kód, alebo kliknite na odkaz v e-maile na tomto zariadení.</p>
+          <p>E-mail sme poslali na <strong>${esc(email)}</strong>. Kliknite na odkaz v e-maile, otvorte ho v tomto prehliadači. Ak e-mail obsahuje kód, môžete ho zadať sem.</p>
           ${field('code', 'Kód z e-mailu', '', { extra: 'inputmode="numeric" autocomplete="one-time-code" required' })}
           <button class="btn btn--block" type="submit">Prihlásiť sa</button>
           <a class="btn btn--ghost btn--block" href="#/prihlasenie">Iný e-mail</a>
@@ -90,8 +92,9 @@ function login(params) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) { toast('Zadajte platný e-mail'); return; }
     try {
       await api.auth.sendCode(value, BASE);
+      loginNotice = '';
       go(`#/prihlasenie?email=${encodeURIComponent(value)}`);
-    } catch (err) { toast(err.message); }
+    } catch (err) { toast(authError(err.message) || err.message); }
   };
   const code = document.getElementById('code');
   if (code) code.onsubmit = async (e) => {
@@ -99,7 +102,7 @@ function login(params) {
     try {
       await api.auth.verify(email, formData(e.target).code);
       await afterLogin();
-    } catch (err) { toast(err.message === 'Token has expired or is invalid' ? 'Kód je nesprávny alebo vypršal' : err.message); }
+    } catch (err) { toast(authError(err.message) || err.message); }
   };
 }
 
@@ -621,7 +624,13 @@ export async function route() {
   }
 }
 
-// Štart: tokeny z odkazu v e-maile, potom router.
+// Štart: tokeny z odkazu v e-maile (alebo chyba, keď je odkaz neplatný), potom router.
+const mailError = /error/.test(location.hash) ? authError(location.hash) : (/error/.test(location.search || '') ? authError(location.search) : null);
+if (mailError) {
+  loginNotice = mailError;
+  if (history.replaceState) history.replaceState(null, '', `${location.pathname || ''}#/prihlasenie`);
+  else location.hash = '#/prihlasenie';
+}
 const fromMail = parseAuthHash(location.hash);
 if (fromMail) {
   api.auth.fromHash(location.hash);

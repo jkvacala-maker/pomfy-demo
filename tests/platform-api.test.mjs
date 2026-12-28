@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApi, parseAuthHash } from '../app/js/platform/api.js';
+import { createApi, parseAuthHash, authError } from '../app/js/platform/api.js';
 
 const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
 function fakeServer(routes) {
@@ -78,4 +78,16 @@ test('query helpers build PostgREST URLs', async () => {
   assert.equal(s.calls[1].method, 'PATCH');
   assert.equal(s.calls[1].url, 'https://x.supabase.co/rest/v1/customer_links?id=eq.L');
   assert.match(s.calls[2].headers.Prefer, /merge-duplicates/);
+});
+
+test('authError explains an expired or reused e-mail link in Slovak', () => {
+  const hash = '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired&sb=';
+  assert.match(authError(hash), /neplatný alebo už bol použitý/);
+  assert.match(authError('?error=access_denied&error_code=otp_expired'), /neplatný/);
+  assert.match(authError('Token has expired or is invalid'), /neplatný/);
+  assert.match(authError('email rate limit exceeded'), /Príliš veľa e-mailov/);
+  assert.match(authError('Email address "x@y.sk" not authorized'), /pozvaným testerom/);
+  assert.equal(authError('#/prihlasenie'), null);
+  assert.equal(authError('#access_token=A&refresh_token=R'), null);
+  assert.equal(authError(''), null);
 });
