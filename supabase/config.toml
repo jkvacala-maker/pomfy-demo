@@ -26,11 +26,12 @@ enable_signup = true
 enable_signup = true
 otp_length = 6
 
-# Prihlasovací e-mail s kódom aj odkazom (nový používateľ dostane "confirmation", existujúci "magic_link").
-[auth.email.template.magic_link]
-subject = "Váš prihlasovací kód: {{ .Token }}"
-content_path = "./supabase/templates/login.html"
-
-[auth.email.template.confirmation]
-subject = "Váš prihlasovací kód: {{ .Token }}"
-content_path = "./supabase/templates/login.html"
+# Vlastné šablóny (kód + odkaz) Supabase na free pláne povolí až s vlastným SMTP (Resend).
+# Dovtedy chodí predvolený e-mail len s odkazom. Po nastavení SMTP odkomentuj:
+# [auth.email.template.magic_link]
+# subject = "Váš prihlasovací kód: {{ .Token }}"
+# content_path = "./supabase/templates/login.html"
+#
+# [auth.email.template.confirmation]
+# subject = "Váš prihlasovací kód: {{ .Token }}"
+# content_path = "./supabase/templates/login.html"
