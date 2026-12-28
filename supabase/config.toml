@@ -1,0 +1,36 @@
+# Lokálny Supabase (len v GitHub Actions). Ostrý projekt: ghaanbkgudnwmaolyqoh (Frankfurt).
+project_id = "vino-platforma"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[auth]
+enabled = true
+site_url = "https://jkvacala-maker.github.io/pomfy-demo/platforma/"
+additional_redirect_urls = ["https://jkvacala-maker.github.io/pomfy-demo/platforma/", "https://jkvacala-maker.github.io/pomfy-demo/platforma/**"]
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+otp_length = 6
+
+# Prihlasovací e-mail s kódom aj odkazom (nový používateľ dostane "confirmation", existujúci "magic_link").
+[auth.email.template.magic_link]
+subject = "Váš prihlasovací kód: {{ .Token }}"
+content_path = "./supabase/templates/login.html"
+
+[auth.email.template.confirmation]
+subject = "Váš prihlasovací kód: {{ .Token }}"
+content_path = "./supabase/templates/login.html"
