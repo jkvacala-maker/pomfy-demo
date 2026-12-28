@@ -52,7 +52,7 @@ jobs:
       - if: steps.secrets.outputs.ready == 'true'
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
       - if: steps.secrets.outputs.ready == 'true'
-        run: supabase db push --include-seed
+        run: supabase db push --remote --include-seed
       # Prihlásenie: adresa platformy a e-mail s kódom (z supabase/config.toml).
       - if: steps.secrets.outputs.ready == 'true'
         run: supabase config push --yes
