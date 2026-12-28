@@ -1,5 +1,5 @@
 begin;
-select plan(26);
+select plan(25);
 
 select has_table(t) from unnest(array['wineries','winery_members','wines','stock_moves','delivery_regions','pickup_hours',
   'organizations','org_members','customer_links','orders','order_events','invitations','platform_admins']) t;
