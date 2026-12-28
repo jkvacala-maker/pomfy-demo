@@ -1,6 +1,6 @@
 -- Prístupy: nové vinárstvo, pozvánky, pridanie k vinárstvu (kód / pozvánka / blokovanie), profil, zmazanie účtu.
 begin;
-select plan(30);
+select plan(32);
 
 do $$
 begin

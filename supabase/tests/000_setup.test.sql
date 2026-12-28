@@ -43,6 +43,9 @@ $$;
 create or replace function tests.stock(p_slug text) returns int language sql stable security definer as $$ select stock from public.wines where slug = p_slug $$;
 create or replace function tests.order_id(p_number text) returns uuid language sql stable security definer as $$ select id from public.orders where number = p_number $$;
 create or replace function tests.order_status(p_number text) returns text language sql stable security definer as $$ select status::text from public.orders where number = p_number $$;
+create or replace function tests.order_move(p_number text, p_kind text) returns int language sql stable security definer as $$
+  select sum(delta)::int from public.stock_moves where kind::text = p_kind and order_id = (select id from public.orders where number = p_number)
+$$;
 
 grant execute on all functions in schema tests to anon, authenticated;
 

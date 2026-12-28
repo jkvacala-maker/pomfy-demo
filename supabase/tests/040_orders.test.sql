@@ -1,7 +1,7 @@
 -- Objednávka cez server: ceny, termíny, sklad, príprava, zrušenie, prehľad predaja.
 -- Vinárstvo TW (public): s1 = owner; firma F1 (f1) schválená s regiónom (rozvoz len v stredu); firma F2 (f2) čaká; p1, p2 osoby bez vzťahu.
 begin;
-select plan(36);
+select plan(38);
 
 do $$
 begin
@@ -29,7 +29,7 @@ select is((select number from orders where placed_by = tests.u('f1@t')), 'TW-000
 select is((select totals from orders where number = 'TW-00001'),
   '{"bottles": 12, "subtotal": 18000, "discountRate": 0, "discount": 0, "shipping": 0, "gross": 18000, "net": 14634, "vat": 3366}'::jsonb, 'súčty firmy bez zľavy');
 select is(tests.stock('wa'), 4, 'objednávka odpočíta sklad (10 - 6)');
-select is((select delta from stock_moves where kind = 'order' and order_id = tests.order_id('TW-00001')), -6, 'pohyb skladu pri objednávke');
+select is(tests.order_move('TW-00001', 'order'), -6, 'pohyb skladu pri objednávke');
 select is((select customer ->> 'companyName' from orders where number = 'TW-00001'), 'F1 Bistro', 'v objednávke je firma');
 select is((select fulfilment ->> 'city' from orders where number = 'TW-00001'), 'Pezinok', 'adresa rozvozu z firmy');
 select is((select count(*)::int from order_events where order_id = tests.order_id('TW-00001') and status = 'new'), 1, 'história: nová');
@@ -96,6 +96,7 @@ select throws_ok($$select cancel_order(tests.order_id('TW-00005'), '')$$, '42501
 select tests.as_user(tests.u('s1@t'));
 select lives_ok($$select cancel_order(tests.order_id('TW-00005'), 'chýba etiketa')$$, 'staff zruší rozpracovanú');
 select is(tests.stock('wa'), 4, 'zrušenie vráti fľaše (4 - 2 + 2)');
+select is(tests.order_move('TW-00005', 'cancel'), 2, 'pohyb skladu pri zrušení');
 
 -- Prehľad predaja: dnes 3 platné objednávky (TW-1, 2, 4), zrušené sa nerátajú
 select is((select row(orders, bottles, gross)::text from sales_daily(tests.w('w-ord'), 7) where day = tests.today()),
