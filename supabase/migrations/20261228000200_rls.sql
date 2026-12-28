@@ -107,10 +107,10 @@ create trigger keep_last_owner before delete or update of role on winery_members
   for each row execute function keep_last_owner();
 
 -- Katalóg: vína (bez stavu skladu), regióny, odber.
-grant select (id, winery_id, slug, name, category, price, regular_price, image, summary, description,
+grant select (id, winery_id, slug, name, category, price, regular_price, image, permalink, summary, description,
   in_stock, active, sort, taste, available, created_at) on wines to anon, authenticated;
-grant insert (winery_id, slug, name, category, price, regular_price, image, summary, description, in_stock, active, sort, taste, low_stock),
-  update (slug, name, category, price, regular_price, image, summary, description, in_stock, active, sort, taste, low_stock),
+grant insert (winery_id, slug, name, category, price, regular_price, image, permalink, summary, description, in_stock, active, sort, taste, low_stock),
+  update (slug, name, category, price, regular_price, image, permalink, summary, description, in_stock, active, sort, taste, low_stock),
   delete on wines to authenticated;
 create policy wines_select on wines for select using (can_view_winery(winery_id));
 create policy wines_insert on wines for insert with check (is_winery_admin(winery_id));
