@@ -18,10 +18,19 @@ sql_paths = ["./seed.sql"]
 
 [auth]
 enabled = true
-site_url = "https://jkvacala-maker.github.io/pomfy-demo/"
-additional_redirect_urls = ["https://jkvacala-maker.github.io/"]
+site_url = "https://jkvacala-maker.github.io/pomfy-demo/platforma/"
+additional_redirect_urls = ["https://jkvacala-maker.github.io/pomfy-demo/platforma/", "https://jkvacala-maker.github.io/pomfy-demo/platforma/**"]
 enable_signup = true
 
 [auth.email]
 enable_signup = true
 otp_length = 6
+
+# Prihlasovací e-mail s kódom aj odkazom (nový používateľ dostane "confirmation", existujúci "magic_link").
+[auth.email.template.magic_link]
+subject = "Váš prihlasovací kód: {{ .Token }}"
+content_path = "./supabase/templates/login.html"
+
+[auth.email.template.confirmation]
+subject = "Váš prihlasovací kód: {{ .Token }}"
+content_path = "./supabase/templates/login.html"
