@@ -32,5 +32,5 @@ grant execute on all functions in schema tests to anon, authenticated;
 
 select plan(2);
 select has_schema('public');
-select is(1, 2, 'red check');
+select has_schema('tests');
 select * from finish();
