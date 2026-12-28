@@ -8,9 +8,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Presná verzia z npm: "latest" sa pýta GitHub API a naráža na rate limit.
+      - run: echo "SB_VER=$(npm view supabase version)" >> "$GITHUB_ENV"
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: ${{ env.SB_VER }}
       - run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor
       - run: supabase db reset
       - run: supabase test db
@@ -35,9 +37,11 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.secrets.outputs.ready == 'true'
+        run: echo "SB_VER=$(npm view supabase version)" >> "$GITHUB_ENV"
+      - if: steps.secrets.outputs.ready == 'true'
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: ${{ env.SB_VER }}
       - if: steps.secrets.outputs.ready == 'true'
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
       - if: steps.secrets.outputs.ready == 'true'
