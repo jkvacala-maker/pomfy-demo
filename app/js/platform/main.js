@@ -541,14 +541,19 @@ function joinScreen(slug, code) {
 }
 
 // Správa platformy -------------------------------------------------------------------------------------------------
-function platformScreen(params) {
+async function platformScreen(params) {
   brand(null);
   tabs(TABS.shop, 'domov');
   if (!S.platformAdmin) { view.innerHTML = '<div class="empty"><span>🔒</span>Len pre správcu platformy.</div>'; return; }
   const link = params.get('pozvanka');
+  const all = await api.select('wineries', { select: 'id,slug,name,visibility', order: 'name' });
   view.innerHTML = `
-    <h1>Nové vinárstvo</h1>
+    <h1>Správa platformy</h1>
     ${link ? copyBox('Pozvánka pre ownera vinárstva', link, mailto(params.get('email') || '', 'Pozvánka do Vínnej platformy', `Dobrý deň,\n\nposielame pozvánku na správu vinárstva: ${link}\n\nOdkaz otvorte a prihláste sa týmto e-mailom.`)) : ''}
+    <h2>Vinárstva</h2>
+    ${all.map((x) => `<form class="box owinv" data-winery="${esc(x.id)}" novalidate><strong>${esc(x.name)}</strong><small class="muted"> · ${esc(x.slug)}</small>
+      <div class="two">${field(`o-${x.id}`, 'Pozvať ownera (e-mail)', '', { type: 'email' })}<button class="btn btn--ghost" type="submit">Pozvánka</button></div></form>`).join('')}
+    <h2>Nové vinárstvo</h2>
     <form id="nw" novalidate>
       ${field('name', 'Celý názov', '', { extra: 'required' })}
       <div class="two">${field('short', 'Krátky názov', '', { extra: 'required' })}${field('prefix', 'Predpona objednávok', '', { extra: 'maxlength="4" autocapitalize="characters"' })}</div>
@@ -564,6 +569,17 @@ function platformScreen(params) {
       go(`#/platforma?pozvanka=${encodeURIComponent(M.inviteLink(BASE, token))}&email=${encodeURIComponent(d.email)}`);
     } catch (err) { toast(err.message); }
   };
+  for (const form of view.querySelectorAll('form.owinv')) {
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const wid = e.target.dataset.winery;
+      const email = String(formData(e.target)[`o-${wid}`] || '').trim();
+      try {
+        const token = await api.rpc('create_invitation', { p_kind: 'winery_admin', p_email: email, p_winery: wid, p_org: null, p_role: 'owner' });
+        go(`#/platforma?pozvanka=${encodeURIComponent(M.inviteLink(BASE, token))}&email=${encodeURIComponent(email)}`);
+      } catch (err) { toast(err.message); }
+    };
+  }
 }
 
 // Router ------------------------------------------------------------------------------------------------------------
@@ -593,7 +609,7 @@ export async function route() {
     else if (page === 'ucet') accountScreen();
     else if (page === 'pozvanka') await inviteScreen(a);
     else if (page === 'pridat') joinScreen(a, b);
-    else if (page === 'platforma') platformScreen(params);
+    else if (page === 'platforma') await platformScreen(params);
     else if (page === 'admin') await renderStaff({ api, S, view, BASE, go, route, tabs, brand, loadMe, timeline }, parts.slice(1), params);
     else await home();
   } catch (err) {

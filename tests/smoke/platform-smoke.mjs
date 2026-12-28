@@ -206,6 +206,7 @@ if (MODE === 'staff') {
   await go('#/platforma', 'platform');
   await submit('nw', { name: 'Vinárstvo Nová Hora', short: 'Nová Hora', prefix: 'NH', slug: 'nova-hora', email: 'owner@nh.sk' });
   expect('create winery', rpcCalls('create_winery')[0]?.body.p_slug === 'nova-hora');
+  expect('platform lists wineries for owner invitation', html().includes('Pozvať ownera'));
 }
 
 if (failed) { console.log(`PLATFORM SMOKE FAIL (${failed})`); process.exit(1); }
