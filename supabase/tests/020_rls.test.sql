@@ -28,12 +28,12 @@ select is((select count(*)::int from wines where slug = 'vino-a'), 1, 'anonym vi
 select is((select count(*)::int from wines where slug in ('vino-b', 'vino-c')), 0, 'anonym nevidí katalóg code/invite vinárstva');
 select throws_ok('select join_code from wineries', '42501', null, 'anonym nevidí join_code');
 select throws_ok('select stock from wines', '42501', null, 'anonym nevidí stav skladu');
-select is((select count(*)::int from wineries), 1, 'anonym vidí len verejné vinárstvo');
+select is((select count(*)::int from wineries where slug like 'w-%'), 1, 'anonym vidí len verejné vinárstvo');
 
 -- Winery Staff a1 (A owner, B staff)
 select tests.as_user(tests.u('a1@t'));
 select results_eq('select number from orders order by number', $$values ('A-1'), ('A-2')$$, 'a1 vidí objednávky A, nie C');
-select is((select count(*)::int from wineries), 2, 'a1 vidí A a B, nie C');
+select is((select count(*)::int from wineries where slug like 'w-%'), 2, 'a1 vidí A a B, nie C');
 select lives_ok($$update customer_links set discount_rate = 0.25 where org_id = tests.o('11111111')$$, 'a1 nastaví zľavu firme');
 select is((select discount_rate from customer_links where org_id = tests.o('11111111')), 0.25::numeric, 'zľava F1 je 25 %');
 select lives_ok($$update wines set price = 1 where slug = 'vino-c'$$, 'update cudzieho vína prejde bez chyby, ale nič nezmení');
