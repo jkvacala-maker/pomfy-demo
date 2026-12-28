@@ -87,3 +87,29 @@ Smoke test prejde celé toky (objednávka → admin → notifikácia) so zjednod
 ## Ďalší krok (ostré appky)
 Supabase (databáza objednávok a vín, prihlásenie admina, push notifikácie) a natívne appky pre iPhone a Android.
 Stĺpce tabuľky zodpovedajú budúcim tabuľkám v databáze, logika v `app/js/` sa prenesie.
+
+## Databáza platformy (Supabase)
+
+Platforma pre viac vinárstiev beží na Supabase (projekt `ghaanbkgudnwmaolyqoh`, Frankfurt). Návrh je v
+`docs/2026-12-28-platforma-supabase-design.md`.
+
+- `supabase/migrations/`: schéma a práva (RLS). Každý vidí len svoje vinárstvo, firmu a objednávky.
+- `supabase/tests/`: pgTAP testy. Bežia v GitHub Actions (workflow *Database*) na lokálnom Supabase.
+- `supabase/seed.sql`: Pomfy a Nová Hora. Generuje sa príkazom `node tools/seed_sql.mjs > supabase/seed.sql`
+  z `app/wineries/*/*.csv`. Iba dopĺňa chýbajúce riadky, úpravy vinárstva nikdy neprepíše.
+- **Sklad** (Winery Staff): `record_stock(víno, 'receipt'|'count'|'adjust', počet, poznámka)` a `stock_overview(vinárstvo)`.
+  Zákazník počet fliaš nevidí, vidí len `available`.
+
+**Nasadenie:** po pushi do `main` workflow aplikuje migrácie a seed. Potrebuje tri GitHub Secrets
+(Settings → Secrets and variables → Actions):
+
+| Secret | Odkiaľ |
+|---|---|
+| `SUPABASE_ACCESS_TOKEN` | supabase.com → účet vpravo hore → Access Tokens → Generate |
+| `SUPABASE_DB_PASSWORD` | heslo databázy zadané pri vytvorení projektu |
+| `SUPABASE_PROJECT_REF` | `ghaanbkgudnwmaolyqoh` |
+
+Kým nie sú nastavené, nasadenie sa preskočí a CI ostane zelené.
+
+**Prvý správca platformy:** prihlás sa raz (vznikne používateľ). Potom v Supabase → SQL Editor:
+`insert into platform_admins select id from auth.users where email = 'tvoj@email';`
