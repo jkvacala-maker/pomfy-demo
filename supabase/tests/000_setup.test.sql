@@ -34,6 +34,16 @@ create or replace function tests.w(p_slug text) returns uuid language sql stable
 create or replace function tests.o(p_ico text) returns uuid language sql stable security definer as $$ select id from public.organizations where ico = p_ico $$;
 create or replace function tests.wine(p_slug text) returns uuid language sql stable security definer as $$ select id from public.wines where slug = p_slug $$;
 
+create or replace function tests.today() returns date language sql stable as $$ select (now() at time zone 'Europe/Bratislava')::date $$;
+-- Prvý deň >= dnes + p_min, ktorého deň v týždni (0 = nedeľa) je v p_days.
+create or replace function tests.next_day(p_days int[], p_min int) returns date language sql stable as $$
+  select d::date from generate_series(tests.today() + p_min, tests.today() + p_min + 13, interval '1 day') d
+  where extract(dow from d)::int = any (p_days) order by d limit 1
+$$;
+create or replace function tests.stock(p_slug text) returns int language sql stable security definer as $$ select stock from public.wines where slug = p_slug $$;
+create or replace function tests.order_id(p_number text) returns uuid language sql stable security definer as $$ select id from public.orders where number = p_number $$;
+create or replace function tests.order_status(p_number text) returns text language sql stable security definer as $$ select status::text from public.orders where number = p_number $$;
+
 grant execute on all functions in schema tests to anon, authenticated;
 
 select plan(2);

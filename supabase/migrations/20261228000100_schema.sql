@@ -129,7 +129,8 @@ create table customer_links (
   user_id uuid references auth.users on delete cascade,
   org_id uuid references organizations on delete cascade,
   status link_status not null default 'pending',
-  discount_rate numeric(3, 2) not null default 0 check (is_discount(discount_rate)),
+  -- null = štandard vinárstva (company_discount pre firmy, 0 pre osoby); hodnota = individuálna zľava odberateľa
+  discount_rate numeric(3, 2) check (discount_rate is null or is_discount(discount_rate)),
   region_id uuid references delivery_regions on delete set null,
   created_at timestamptz not null default now(),
   check (num_nonnulls(user_id, org_id) = 1)

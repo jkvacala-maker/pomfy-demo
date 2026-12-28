@@ -57,7 +57,7 @@ select tests.as_user(tests.u('p1@t'));
 select results_eq('select number from orders', $$values ('C-1')$$, 'p1 vidí len svoju objednávku');
 select is((select count(*)::int from wines where slug = 'vino-c'), 1, 'p1 vidí katalóg vinárstva, kde je schválená');
 select lives_ok($$update customer_links set status = 'approved', discount_rate = 0.5 where user_id = tests.u('p1@t')$$, 'pokus o vlastnú zľavu');
-select is((select discount_rate from customer_links where user_id = tests.u('p1@t')), 0::numeric, 'p1 si zľavu nezmení');
+select is((select discount_rate from customer_links where user_id = tests.u('p1@t')), null::numeric, 'p1 si zľavu nezmení');
 select throws_ok('select join_code from wineries', '42501', null, 'p1 nevidí join_code');
 
 -- Owner c1
