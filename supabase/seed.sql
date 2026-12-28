@@ -1,0 +1,1 @@
+-- generované: node tools/seed_sql.mjs > supabase/seed.sql

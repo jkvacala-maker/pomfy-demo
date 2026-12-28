@@ -71,7 +71,8 @@
 
 **Typy:**
 - `visibility as enum ('public','code','invite')`
-- `member_role ('owner','admin')`
+- `member_role ('owner','staff')`, v appke „Winery Staff“
+- `stock_kind ('receipt','count','adjust','order','cancel')`
 - `org_role ('owner','member')`
 - `link_status ('pending','approved','blocked')`
 - `order_status ('new','preparing','ready','shipped','done','cancelled')`
@@ -94,8 +95,10 @@
   - ceny: `price int check > 0`, `regular_price int`
   - text a obrázok: `image text`, `summary`, `description`
   - stav: `in_stock bool default true`, `active bool default true`, `sort int`
+  - sklad: `stock int null check (stock >= 0)`, `low_stock int default 12`, `available bool generated always as (case when stock is null then in_stock else stock > 0 end) stored`
   - chuť: `taste jsonb not null` (tvar `{color,sweetness,body,occasions,foods,note}` z `mapWinery`)
 - `delivery_regions(winery_id, code text, name, days int[] check (days <@ '{0,1,2,3,4,5,6}'), windows jsonb, unique(winery_id, code))`
+- `stock_moves(winery_id, wine_id fk wines cascade, kind stock_kind, delta int, stock_after int check (stock_after >= 0), note text, by uuid, at timestamptz default now())`
 - `pickup_hours(winery_id, weekday int 0..6, opens time, closes time check (closes > opens), primary key(winery_id, weekday))`
 
 **Firmy**
@@ -126,7 +129,7 @@
 
 **Kroky**
 - [ ] **Step 1:** `010_schema.test.sql`:
-  - `has_table` pre všetkých 12 tabuliek;
+  - `has_table` pre všetkých 13 tabuliek;
   - `col_is_unique('organizations','ico')`;
   - `throws_ok` pre: insert `wineries` s `company_discount 0.12`, `customer_links` s oboma `user_id` aj `org_id`, `organizations` s `ico '1234'`, `wines` s `price 0`;
   - `lives_ok` pre platný riadok každej z týchto tabuliek;
@@ -159,6 +162,16 @@
 - **`wines`, `delivery_regions`, `pickup_hours`**
   - select: rovnako ako vinárstvo
   - insert/update/delete: `is_winery_admin(winery_id)`
+- **`wines.stock`, `low_stock`, `stock_moves`**
+  - **`stock` a `low_stock` vidí len staff.** Riešenie: `revoke select (stock, low_stock)` pre `anon, authenticated` a view `staff_stock` (`security_invoker`, filter `is_winery_admin`).
+  - `stock_moves`: select len staff
+  - zápis do `stock_moves` a `wines.stock` len cez funkciu
+- **Funkcia `record_stock(wine uuid, kind stock_kind, qty int, note text) → int`** (nový stav)
+  - `receipt`: +qty
+  - `count`: nastaví presne qty, delta = qty − stav
+  - `adjust`: ±qty
+  - Vyhodí chybu pre nie-staff, pri zápornom výsledku a pri druhoch `order` / `cancel`, tie patria do 1b.
+  - Zapíše pohyb a vráti nový stav.
 - **`winery_members`**
   - select: člen toho istého vinárstva alebo platform admin
   - zápis: owner vinárstva alebo platform admin. Ownera nemožno odobrať, ak je posledný (trigger).
@@ -199,6 +212,11 @@
   - [ ] `a1` UPDATE `customer_links.discount_rate = 0.25` pre F1 v A prejde, v C zmení 0 riadkov;
   - [ ] `a1` nemôže upraviť `wines` vinárstva C;
   - [ ] `c1` nemôže odobrať sám seba ako posledného ownera.
+  - [ ] anonym a `p1` nemôžu čítať `wines.stock`;
+  - [ ] `a1` `record_stock(wine A, 'receipt', 24)` vráti 24, potom `'count', 20` vráti 20 a pohyb má delta −4;
+  - [ ] `'adjust', -25` vyhodí chybu;
+  - [ ] `a1` nad vínom C vyhodí chybu;
+  - [ ] `available` je false pri stock 0 a true pri `stock null`, ak `in_stock`.
 
   Expected: FAIL (RLS ešte nie je).
 - [ ] **Step 2:** migrácia s funkciami, `alter table … enable row level security` a policies podľa zoznamu. Granty: `anon` len select na katalógové tabuľky, `authenticated` podľa policies.

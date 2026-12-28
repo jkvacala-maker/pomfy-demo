@@ -110,7 +110,7 @@ Navrhujem tieto tabuľky. Stavateľ môže upraviť stĺpce, nie hranice prístu
   - `settings jsonb` obsahuje doprava, zadarmo od, uzávierka, predpona, štandardná firemná zľava
   - prístup: `visibility` (`public | code | invite`), `join_code`
 - `winery_members`
-  - stĺpce: `winery_id`, `user_id`, `role` (`owner | admin`)
+  - stĺpce: `winery_id`, `user_id`, `role` (`owner | staff`), v appke „Winery Staff“
   - Owner pozýva a odoberá adminov.
 - `organizations` (firmy): `id`, `name`, `ico`, `dic`, `address`, `city`
 - `org_members`: `org_id`, `user_id`, `role` (`owner | member`)
@@ -184,7 +184,14 @@ Edge Functions alebo RPC vykonávajú všetky zápisy, pri ktorých ide o peniaz
 - **Jeden účet môže mať viac rolí.** Napríklad admin vinárstva A, člen firmy a súkromný zákazník vinárstva B.
   - Appka má prepínač „Nakupujem ako: ja / Firma X“ a vstup do adminu, ak ho používateľ má.
   - Každá objednávka nesie, za koho je (osoba alebo firma), a podľa toho sa určí cena, DPH a spôsob platby.
-- **Sklad v1 sa neodpočítava.** Ostáva príznak „na sklade / vypredané“, ktorý mení admin.
+- **Sklad (doplnené na Jarovu žiadosť 28. 12. 2026):**
+  - Admini vinárstva sa v appke volajú **Winery Staff**. V databáze je rola `owner | staff`.
+  - Staff má sekciu **Sklad**, kde zapisuje počet fliaš: *príjem*, *inventúra* (nastaví presný stav) a *korekcia*.
+  - Každý zápis je pohyb v `stock_moves` (kto, kedy, koľko, poznámka).
+  - `place_order` odpočíta fľaše atomicky a pri nedostatku objednávku odmietne. Zrušenie fľaše vráti.
+  - Víno bez zadaného stavu (`stock is null`) sa nesleduje a platí preň príznak na sklade / vypredané.
+  - Zákazník presný počet nevidí, vidí len `available`.
+  - Staff vidí upozornenie pod hranicou `low_stock` (predvolene 12 fliaš).
 - **Zrušenie objednávky:** pribudne stav `cancelled`.
   - Zákazník môže zrušiť objednávku v stave `new`.
   - Admin môže zrušiť alebo odmietnuť kedykoľvek pred `shipped` / vyzdvihnutím, s dôvodom, ktorý sa zákazníkovi zobrazí.
