@@ -168,12 +168,21 @@ async function home() {
     ${S.platformAdmin ? '<a class="box wcard" href="#/platforma"><strong>Správa platformy</strong><small>Nové vinárstvo a pozvánka pre jeho ownera</small></a>' : ''}
     <h2>Moje vinárstva</h2>
     ${mine.size ? [...mine.values()].map(({ w, links }) => wineryCard(w, links.map(linkNote).join(' · '))).join('') : '<p class="muted">Zatiaľ žiadne. Pridajte sa k verejnému vinárstvu nižšie alebo zadajte kód.</p>'}
-    ${others.length ? `<h2>Verejné vinárstva</h2>${others.map((w) => wineryCard(w, 'otvorené pre všetkých')).join('')}` : ''}
-    <form id="join" class="box" novalidate>
-      <strong>Mám kód vinárstva</strong>
-      <div class="two">${field('slug', 'Vinárstvo (adresa)', '', { extra: 'placeholder="napr. pomfy" autocapitalize="off"' })}${field('code', 'Kód', '', { extra: 'autocapitalize="characters"' })}</div>
-      <button class="btn btn--ghost btn--block" type="submit">Pridať sa</button>
-    </form>`;
+    <h2>Pridať vinárstvo</h2>
+    <details class="box fold" ${mine.size ? '' : 'open'}>
+      <summary>Vybrať zo zoznamu <small>${others.length ? `${others.length} ${others.length === 1 ? 'vinárstvo' : others.length < 5 ? 'vinárstva' : 'vinárstiev'}` : 'všetky už máte'}</small></summary>
+      ${others.length ? others.map((w) => `<div class="wrow" style="--c:${esc(w.color_main || '#4a1626')}">
+        <a href="#/v/${esc(w.slug)}"><strong>${esc(w.name)}</strong>${w.city ? `<small>${esc(w.city)}</small>` : ''}</a>
+        <button class="btn btn--sm" type="button" data-add="${esc(w.slug)}">Pridať</button></div>`).join('') : '<p class="muted">Všetky verejné vinárstva už máte medzi svojimi.</p>'}
+    </details>
+    <details class="box fold">
+      <summary>Mám kód vinárstva <small>pre vinárstva na kód</small></summary>
+      <form id="join" novalidate>
+        ${field('slug', 'Vinárstvo (adresa)', '', { extra: 'placeholder="napr. pomfy" autocapitalize="off"' })}
+        ${field('code', 'Kód vinárstva', '', { extra: 'autocapitalize="characters"' })}
+        <button class="btn btn--sm" type="submit">Pridať</button>
+      </form>
+    </details>`;
   const prof = document.getElementById('prof');
   if (prof) prof.onsubmit = async (e) => {
     e.preventDefault();
@@ -185,6 +194,12 @@ async function home() {
       toast('Uložené');
       route();
     } catch (err) { toast(err.message); }
+  };
+  view.onclick = async (e) => {
+    const add = e.target.closest('[data-add]');
+    if (!add) return;
+    add.disabled = true;
+    if (!(await join(add.dataset.add, '', null))) add.disabled = false;
   };
   document.getElementById('join').onsubmit = async (e) => {
     e.preventDefault();
@@ -247,6 +262,7 @@ function accessNote(data, b) {
 }
 
 const qtyStep = (b) => (b.company ? CARTON : 1);
+const cartBar = (slug, count, canOrder) => (count && canOrder ? `<a class="btn btn--block obar-btn" href="#/v/${esc(slug)}/kosik">Košík · ${count} fl. →</a>` : '');
 
 async function shopScreen(slug) {
   const data = await loadWinery(slug);
@@ -271,10 +287,10 @@ async function shopScreen(slug) {
         ${w.image ? `<img class="bcard__img" src="${esc(w.image)}" alt="" loading="lazy">` : '<div class="bcard__img bcard__img--none">🍷</div>'}
         <div class="bcard__meta"><div class="bcard__name">${esc(w.name)}</div>
           <div class="bcard__price">${price}</div>
-          ${w.inStock ? (b.canOrder ? `<div class="bcard__qty"><button type="button" data-dec="${w.id}" aria-label="Menej">−</button><span>${q}${b.company ? ' fl.' : ''}</span><button type="button" data-inc="${w.id}" aria-label="Viac">+</button></div>` : '') : '<span class="tag tag--sold">Vypredané</span>'}
+          ${w.inStock ? (b.canOrder ? `<div class="bcard__qty"><div class="qty"><button type="button" data-dec="${w.id}" aria-label="Menej">−</button><output data-q="${w.id}">${q}</output><button type="button" data-inc="${w.id}" aria-label="Viac">+</button></div>${b.company ? '<small>po kartónoch (6 fl.)</small>' : ''}</div>` : '') : '<span class="tag tag--sold">Vypredané</span>'}
         </div></article>`;
     }).join('') || '<div class="empty"><span>🍾</span>Vinárstvo zatiaľ nepridalo žiadne víno.</div>'}</div>
-    ${count && b.canOrder ? `<a class="btn btn--block obar-btn" href="#/v/${esc(slug)}/kosik">Košík · ${count} fl. →</a>` : ''}`;
+    <div id="cartbar">${cartBar(slug, count, b.canOrder)}</div>`;
   view.onclick = async (e) => {
     const sw = e.target.closest('[data-as]');
     if (sw) { mem.set(asKey(slug), sw.dataset.as); route(); return; }
@@ -286,7 +302,11 @@ async function shopScreen(slug) {
       const next = b.company ? step(cur, inc ? 1 : -1) : clampQty(cur + (inc ? 1 : -1));
       if (next) b.cart[id] = next; else delete b.cart[id];
       mem.set(cartKey(slug, b.as), b.cart);
-      route();
+      // Len prepíšeme počet a košík: stránka ostane tam, kde zákazník je.
+      const out = view.querySelector(`[data-q="${id}"]`);
+      if (out) out.textContent = String(next || 0);
+      const bar = document.getElementById('cartbar');
+      if (bar) bar.innerHTML = cartBar(slug, Object.values(b.cart).reduce((sum, x) => sum + x, 0), b.canOrder);
     }
   };
   const reqorg = document.getElementById('reqorg');
@@ -294,6 +314,9 @@ async function shopScreen(slug) {
   const reqme = document.getElementById('reqme');
   if (reqme) reqme.onsubmit = (e) => { e.preventDefault(); join(slug, formData(e.target).code, null); };
 }
+
+const pickupHours = (slot) => slot.windows.flatMap((x) => M.hourSlots(x.label));
+const pickHour = (key, slot) => { const all = pickupHours(slot); return all.includes(ui.window[key]) ? ui.window[key] : all[0]; };
 
 function dayChooser(slots, selected) {
   return `<div class="days">${slots.map((s) => {
@@ -338,9 +361,10 @@ async function checkoutScreen(slug) {
     <div class="seg seg--fulfil">${options.map(([v, l]) => `<button type="button" class="${v === type ? 'is-on' : ''}" data-fulfil="${v}">${l}</button>`).join('')}</div>
     ${b.company && !region ? '<p class="muted">Rozvoz bude dostupný, keď vám vinárstvo priradí región.</p>' : ''}
     <form id="co" novalidate>
-      ${type === 'courier' ? `${field('address', 'Ulica a číslo', '', { extra: 'autocomplete="street-address" required' })}${field('city', 'PSČ a mesto', '', { extra: 'autocomplete="address-level2" required' })}` : ''}
+      ${type === 'courier' ? `${field('address', 'Ulica a číslo', S.profile?.address || '', { extra: 'autocomplete="street-address" required' })}${field('city', 'PSČ a mesto', S.profile?.city || '', { extra: 'autocomplete="address-level2" required' })}` : ''}
       ${type !== 'courier' ? (slots.length ? `${dayChooser(slots, ui.date[key])}
-        ${type === 'delivery' ? select('window', 'Čas rozvozu', slot.windows.map((x) => [x.label, x.label]), ui.window[key]) : `<div class="hint hint--gold cap">${formatDay(slot.date)} · otvorené ${esc(slot.windows.map((x) => x.label).join(', '))}</div>`}
+        ${type === 'delivery' ? select('window', 'Čas rozvozu', slot.windows.map((x) => [x.label, x.label]), ui.window[key])
+          : `<div class="field"><span class="field__label cap">${formatDay(slot.date)} · kedy prídete?</span><div class="hours">${pickupHours(slot).map((h) => `<button type="button" class="hour ${h === pickHour(key, slot) ? 'is-on' : ''}" data-hour="${esc(h)}">${esc(h)}</button>`).join('')}</div></div>`}
         ${type === 'pickup' ? `<p class="muted">Adresa: ${esc(settings.address)}, ${esc(settings.city)}</p>` : `<p class="muted">Na adresu ${esc(S.orgs.find((o) => o.id === b.as)?.address)}, ${esc(S.orgs.find((o) => o.id === b.as)?.city)}</p>`}` : '<p class="muted">Najbližšie dni nie je voľný termín.</p>') : ''}
       ${field('phone', 'Telefón', S.profile?.phone || '', { type: 'tel', extra: 'autocomplete="tel"' })}
       ${field('note', 'Poznámka pre vinárstvo', '')}
@@ -351,7 +375,12 @@ async function checkoutScreen(slug) {
     const f = e.target.closest('[data-fulfil]');
     if (f) { ui.fulfil[key] = f.dataset.fulfil; route(); return; }
     const d = e.target.closest('[data-date]');
-    if (d) { ui.date[key] = d.dataset.date; route(); }
+    if (d) { ui.date[key] = d.dataset.date; route(); return; }
+    const h = e.target.closest('[data-hour]');
+    if (h) {
+      ui.window[key] = h.dataset.hour;
+      for (const el of view.querySelectorAll('[data-hour]')) el.classList.toggle('is-on', el === h);
+    }
   };
   document.getElementById('co').onsubmit = async (e) => {
     e.preventDefault();
@@ -359,7 +388,7 @@ async function checkoutScreen(slug) {
     if (type === 'courier' && (!String(d.address || '').trim() || !String(d.city || '').trim())) { toast('Doplňte adresu'); return; }
     const fulfilment = { type, phone: d.phone || undefined, note: d.note || undefined };
     if (type === 'courier') Object.assign(fulfilment, { address: d.address, city: d.city });
-    else Object.assign(fulfilment, { date: slot.date, window: type === 'delivery' ? d.window || slot.windows[0].label : slot.windows[0]?.label });
+    else Object.assign(fulfilment, { date: slot.date, window: type === 'delivery' ? d.window || slot.windows[0].label : pickHour(key, slot) });
     const btn = e.target.querySelector?.('button[type="submit"]');
     if (btn) btn.disabled = true;
     try {
@@ -396,6 +425,11 @@ export const timeline = (events) => `<ol class="timeline">${events.map((ev) => {
   return `<li class="is-done"><strong>${EVENT_TEXT[ev.status] || ev.status}</strong><small>${d.getDate()}. ${d.getMonth() + 1}. ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}${ev.note ? ` · ${esc(ev.note)}` : ''}</small></li>`;
 }).join('')}</ol>`;
 
+const when = (at) => { if (!at) return ''; const d = new Date(at); return `${d.getDate()}. ${d.getMonth() + 1}. ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const progress = (steps) => `<ol class="track">${steps.map((s) => `<li class="track__step is-${s.state}">
+  <span class="track__dot" aria-hidden="true">${s.state === 'done' ? '✓' : s.state === 'cancelled' ? '✕' : ''}</span>
+  <span class="track__text"><strong>${esc(s.label)}</strong>${s.at ? `<small>${when(s.at)}</small>` : s.state === 'now' ? '<small>práve teraz</small>' : ''}</span></li>`).join('')}</ol>`;
+
 async function orderScreen(id) {
   brand(null);
   tabs(TABS.shop, 'objednavky');
@@ -411,15 +445,14 @@ async function orderScreen(id) {
     <a class="back" href="#/objednavky">← Objednávky</a>
     <div class="eyebrow">${esc(r.wineries?.short_name || '')}</div>
     <h1>${esc(o.number)}</h1>
-    <span class="status ${STATUS_CLASS[o.status]}">${esc(o.status === 'cancelled' ? 'Zrušená' : statusLabel(o))}</span>
-    ${o.cancelReason ? `<p class="muted">Dôvod: ${esc(o.cancelReason)}</p>` : ''}
+    ${progress(M.orderProgress(o.status, f.type, events))}
+    ${o.cancelReason ? `<p class="muted">Dôvod zrušenia: ${esc(o.cancelReason)}</p>` : ''}
     <div class="box"><strong>${ICON[f.type]} ${TYPE[f.type]}</strong>
       <p>${f.date ? `${formatWhen(f.date)}${f.window ? `, ${esc(f.window)}` : ''}` : 'čo najskôr'}${f.address ? `<br>${esc(f.address)}, ${esc(f.city)}` : ''}</p></div>
     <div class="sum">${o.lines.map((l) => `<div class="line"><span class="line__name">${l.qty}× ${esc(l.name)}</span><span>${formatPrice(l.unit * l.qty)}</span></div>`).join('')}
       ${o.totals.discount ? `<div class="sum__disc"><span>Zľava ${M.pct(o.totals.discountRate)}</span><span>−${formatPrice(o.totals.discount)}</span></div>` : ''}
       ${o.totals.shipping ? `<div class="line"><span>Doprava</span><span>${formatPrice(o.totals.shipping)}</span></div>` : ''}
       <div class="total"><span>Spolu s DPH</span><span>${formatPrice(o.totals.gross)}</span></div></div>
-    <h2>Priebeh</h2>${timeline(events)}
     ${o.status === 'new' ? '<button class="btn btn--ghost btn--block" data-cancel>Zrušiť objednávku</button>' : ''}`;
   view.onclick = async (e) => {
     if (!e.target.closest('[data-cancel]')) return;
@@ -482,10 +515,13 @@ function accountScreen() {
   tabs(TABS.shop, 'ucet');
   view.innerHTML = `
     <h1>Účet</h1>
-    <p class="muted">${esc(S.user.email)}</p>
     <form id="prof" novalidate>
+      ${field('email', 'E-mail (prihlasovací)', S.user.email || '', { type: 'email', extra: 'readonly' })}
       ${field('name', 'Meno a priezvisko', S.profile?.name || '', { extra: 'autocomplete="name"' })}
       ${field('phone', 'Telefón', S.profile?.phone || '', { type: 'tel', extra: 'autocomplete="tel"' })}
+      ${field('address', 'Ulica a číslo', S.profile?.address || '', { extra: 'autocomplete="street-address"' })}
+      ${field('city', 'PSČ a mesto', S.profile?.city || '', { extra: 'autocomplete="address-level2"' })}
+      <p class="muted">Adresu predvyplníme pri doručení kuriérom.</p>
       <button class="btn btn--block" type="submit">Uložiť</button>
     </form>
     <button class="btn btn--ghost btn--block" data-logout>Odhlásiť sa</button>
@@ -497,7 +533,7 @@ function accountScreen() {
     </form>`;
   document.getElementById('prof').onsubmit = async (e) => {
     e.preventDefault();
-    const d = formData(e.target);
+    const { email, ...d } = formData(e.target);
     try {
       await D.saveProfile(api, S.user.id, d);
       await loadMe();

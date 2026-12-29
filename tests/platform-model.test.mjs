@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { toWine, toRegion, toPickup, toSettings, rateFor, orderView, stockLevel, toItems, validateOrg, inviteLink, joinLink, shortTime } from '../app/js/platform/model.js';
+import * as M from '../app/js/platform/model.js';
 import { statusLabel, nextAction } from '../app/js/orders.js';
 
 test('database rows map to the shapes the demo modules use', () => {
@@ -37,4 +38,21 @@ test('stock level, cart items, company validation and links', () => {
   assert.ok(validateOrg({ name: '', ico: '1' }).errors.ico);
   assert.equal(inviteLink('https://a/platforma/', 'abc'), 'https://a/platforma/#/pozvanka/abc');
   assert.equal(joinLink('https://a/platforma/', 'pomfy', 'VINO 24'), 'https://a/platforma/#/pridat/pomfy/VINO%2024');
+});
+
+test('hourSlots splits opening hours into one-hour pickup windows', () => {
+  assert.deepEqual(M.hourSlots('9:00 – 12:00'), ['9:00 – 10:00', '10:00 – 11:00', '11:00 – 12:00']);
+  assert.deepEqual(M.hourSlots('9:30 – 11:00'), ['9:30 – 10:30', '10:30 – 11:00']);
+  assert.deepEqual(M.hourSlots('podľa dohody'), ['podľa dohody']);
+  assert.deepEqual(M.hourSlots(''), []);
+});
+
+test('orderProgress marks done, current and future steps per fulfilment type', () => {
+  const ev = [{ status: 'new', at: 'a' }, { status: 'preparing', at: 'b' }];
+  assert.deepEqual(M.orderProgress('preparing', 'pickup', ev).map((s) => s.state), ['done', 'now', 'todo', 'todo']);
+  assert.equal(M.orderProgress('preparing', 'pickup', ev)[1].at, 'b');
+  assert.deepEqual(M.orderProgress('done', 'courier').map((s) => s.state), ['done', 'done', 'done', 'done', 'done']);
+  assert.equal(M.orderProgress('shipped', 'delivery')[3].label, 'Na ceste');
+  const c = M.orderProgress('cancelled', 'pickup', [{ status: 'new', at: 'a' }, { status: 'cancelled', at: 'z' }]);
+  assert.deepEqual(c.map((s) => [s.status, s.state]), [['new', 'done'], ['cancelled', 'cancelled']]);
 });

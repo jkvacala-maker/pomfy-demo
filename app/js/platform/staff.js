@@ -253,8 +253,10 @@ async function overview(c) {
 }
 
 // Nastavenia: vinárstvo, vína, tím ---------------------------------------------------------------------------
+const DAY_NAMES = ['Nedeľa', 'Pondelok', 'Utorok', 'Streda', 'Štvrtok', 'Piatok', 'Sobota'];
+
 async function settings(c, params) {
-  const { wines, team, code } = await D.settingsData(c.api, c.w.id);
+  const { wines, team, code, pickup } = await D.settingsData(c.api, c.w.id);
   const w = c.w;
   const invite = params.get('pozvanka');
   const shopLink = `${c.BASE}#/v/${w.slug}`;
@@ -279,6 +281,18 @@ async function settings(c, params) {
       <div class="two">${field('shipping', 'Kuriér (€)', euros(w.shipping), { extra: 'inputmode="decimal"' })}${field('free_from', 'Doprava zadarmo od (€)', euros(w.free_from), { extra: 'inputmode="decimal"' })}</div>
       <div class="two">${field('cutoff_hour', 'Uzávierka rozvozu (hodina deň vopred)', w.cutoff_hour, { type: 'number', extra: 'min="0" max="23"' })}${field('order_prefix', 'Predpona objednávok', w.order_prefix, { extra: 'maxlength="4" autocapitalize="characters"' })}</div>
       <button class="btn btn--block" type="submit">Uložiť vinárstvo</button>
+    </form>
+
+    <h2>Osobný odber</h2>
+    <form id="ph" class="box" novalidate>
+      <p class="muted">Dni a hodiny, kedy si zákazníci môžu víno vyzdvihnúť. Zákazník si vyberie deň a hodinu.</p>
+      ${[1, 2, 3, 4, 5, 6, 0].map((d) => {
+        const h = pickup.find((x) => x.weekday === d);
+        return `<div class="phrow"><label><input type="checkbox" name="on-${d}" ${h ? 'checked' : ''}> ${DAY_NAMES[d]}</label>
+          <input type="time" name="o-${d}" value="${esc((h?.opens || '09:00').slice(0, 5))}" aria-label="${DAY_NAMES[d]} od">
+          <span>–</span><input type="time" name="c-${d}" value="${esc((h?.closes || '17:00').slice(0, 5))}" aria-label="${DAY_NAMES[d]} do"></div>`;
+      }).join('')}
+      <button class="btn btn--block" type="submit">Uložiť otváracie hodiny</button>
     </form>
 
     <h2>Vína</h2>
@@ -310,6 +324,20 @@ async function settings(c, params) {
     };
     if (patch.visibility === 'code' && !patch.join_code) { toast('Pri pridávaní s kódom zadajte kód'); return; }
     try { await c.api.update('wineries', { id: `eq.${w.id}` }, patch); toast('Uložené'); c.route(); } catch (err) { toast(err.message); }
+  };
+  document.getElementById('ph').onsubmit = async (e) => {
+    e.preventDefault();
+    const d = formData(e.target);
+    const open = [0, 1, 2, 3, 4, 5, 6].filter((x) => d[`on-${x}`] === 'on');
+    const bad = open.find((x) => !(d[`o-${x}`] && d[`c-${x}`] && d[`c-${x}`] > d[`o-${x}`]));
+    if (bad !== undefined) { toast(`${DAY_NAMES[bad]}: koniec musí byť po začiatku`); return; }
+    try {
+      for (const x of open) await c.api.upsert('pickup_hours', { winery_id: w.id, weekday: x, opens: d[`o-${x}`], closes: d[`c-${x}`] }, 'winery_id,weekday');
+      const closed = [0, 1, 2, 3, 4, 5, 6].filter((x) => !open.includes(x));
+      if (closed.length) await c.api.remove('pickup_hours', { winery_id: `eq.${w.id}`, weekday: `in.(${closed.join(',')})` });
+      toast('Otváracie hodiny uložené');
+      c.route();
+    } catch (err) { toast(err.message); }
   };
   for (const form of c.view.querySelectorAll('form.wform')) {
     form.onsubmit = async (e) => {

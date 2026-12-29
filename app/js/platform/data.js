@@ -6,7 +6,7 @@ const LINK_COLS = 'id,winery_id,user_id,org_id,status,discount_rate,region_id,wi
 
 export async function me(api, uid) {
   const [profile, access, orgs, platformAdmin] = await Promise.all([
-    api.select('profiles', { user_id: `eq.${uid}`, select: 'name,phone' }),
+    api.select('profiles', { user_id: `eq.${uid}`, select: 'name,phone,address,city' }),
     api.rpc('my_access'),
     api.select('org_members', { user_id: `eq.${uid}`, select: 'role,organizations(id,name,ico,dic,address,city)' }),
     api.rpc('is_platform_admin').catch(() => false),
@@ -35,7 +35,12 @@ export function myOrders(api, uid, orgIds, extra = {}) {
   return api.select('orders', { ...who, select: '*,wineries(slug,short_name)', order: 'created_at.desc', ...extra });
 }
 export const orderEvents = (api, id) => api.select('order_events', { order_id: `eq.${id}`, select: 'status,note,at', order: 'at' });
-export const saveProfile = (api, uid, d) => api.upsert('profiles', { user_id: uid, name: String(d.name || '').trim(), phone: String(d.phone || '').trim() }, 'user_id');
+/** Uloží len polia, ktoré formulár poslal (formulár na domove nemá adresu, nesmie ju zmazať). */
+export function saveProfile(api, uid, d) {
+  const row = { user_id: uid };
+  for (const k of ['name', 'phone', 'address', 'city']) if (d[k] !== undefined) row[k] = String(d[k] || '').trim();
+  return api.upsert('profiles', row, 'user_id');
+}
 
 // Winery Staff
 export const wineryOrders = (api, wid) => api.select('orders', { winery_id: `eq.${wid}`, select: '*', order: 'created_at.desc', limit: 300 });
@@ -56,10 +61,11 @@ export async function customersData(api, wid) {
 }
 export const sales = (api, wid, days = 30) => api.rpc('sales_daily', { p_winery: wid, p_days: days });
 export async function settingsData(api, wid) {
-  const [wines, team, code] = await Promise.all([
+  const [wines, team, code, pickup] = await Promise.all([
     api.select('wines', { winery_id: `eq.${wid}`, select: 'id,slug,name,category,price,image,summary,active,available,sort', order: 'sort,name' }),
     api.rpc('winery_team', { p_winery: wid }),
     api.rpc('winery_join_code', { w: wid }),
+    api.select('pickup_hours', { winery_id: `eq.${wid}`, select: 'weekday,opens,closes' }),
   ]);
-  return { wines, team, code };
+  return { wines, team, code, pickup };
 }

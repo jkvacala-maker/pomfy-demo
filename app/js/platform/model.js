@@ -70,3 +70,33 @@ export const joinLink = (base, slug, code) => `${base}#/pridat/${encodeURICompon
 
 export const STATUS_TEXT = { pending: 'čaká na schválenie', approved: 'schválený', blocked: 'zablokovaný' };
 export const STOCK_KIND = { receipt: 'Príjem', count: 'Inventúra', adjust: 'Korekcia', order: 'Objednávka', cancel: 'Zrušenie' };
+
+/** Otváracie hodiny „9:00 – 17:00“ → hodinové okná na výber pri odbere. */
+export function hourSlots(label) {
+  const m = String(label || '').match(/(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/);
+  if (!m) return label ? [label] : [];
+  const from = Number(m[1]) * 60 + Number(m[2]);
+  const to = Number(m[3]) * 60 + Number(m[4]);
+  const t = (x) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`;
+  const out = [];
+  for (let a = from; a < to; a += 60) out.push(`${t(a)} – ${t(Math.min(a + 60, to))}`);
+  return out;
+}
+
+/** Cesta objednávky podľa spôsobu doručenia: kroky, ktorý je hotový, aktuálny a kedy nastal. */
+export const ORDER_STEPS = {
+  pickup: [['new', 'Prijatá'], ['preparing', 'Pripravuje sa'], ['ready', 'Pripravená na odber'], ['done', 'Vyzdvihnutá']],
+  delivery: [['new', 'Prijatá'], ['preparing', 'Pripravuje sa'], ['ready', 'Pripravená'], ['shipped', 'Na ceste'], ['done', 'Doručená']],
+  courier: [['new', 'Prijatá'], ['preparing', 'Pripravuje sa'], ['ready', 'Pripravená'], ['shipped', 'Odoslaná kuriérom'], ['done', 'Doručená']],
+};
+export function orderProgress(status, type, events = []) {
+  const steps = ORDER_STEPS[type] || ORDER_STEPS.courier;
+  const at = {};
+  for (const e of events) if (!at[e.status]) at[e.status] = e.at;
+  if (status === 'cancelled') {
+    const reached = steps.filter(([s]) => at[s]);
+    return [...reached.map(([s, label]) => ({ status: s, label, state: 'done', at: at[s] })), { status: 'cancelled', label: 'Zrušená', state: 'cancelled', at: at.cancelled || null }];
+  }
+  const idx = Math.max(0, steps.findIndex(([s]) => s === status));
+  return steps.map(([s, label], i) => ({ status: s, label, state: i < idx ? 'done' : i === idx ? (s === 'done' ? 'done' : 'now') : 'todo', at: at[s] || null }));
+}
