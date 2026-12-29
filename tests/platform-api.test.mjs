@@ -91,3 +91,13 @@ test('authError explains an expired or reused e-mail link in Slovak', () => {
   assert.equal(authError('#access_token=A&refresh_token=R'), null);
   assert.equal(authError(''), null);
 });
+
+test('password login (demo accounts) uses the password grant and stores the session', async () => {
+  const token = jwt({ sub: 'd1', email: 'demo-jana@example.com' });
+  const s = fakeServer({ '/auth/v1/token': () => [200, { access_token: token, refresh_token: 'r', expires_in: 3600 }] });
+  const api = createApi({ url: 'https://x.supabase.co', key: 'pk', fetch: s.fetch, storage: memStorage(), now: () => 1_000_000_000_000 });
+  const user = await api.auth.password('demo-jana@example.com', 'tajne');
+  assert.deepEqual(user, { id: 'd1', email: 'demo-jana@example.com' });
+  assert.match(s.calls[0].url, /grant_type=password/);
+  assert.deepEqual(s.calls[0].body, { email: 'demo-jana@example.com', password: 'tajne' });
+});

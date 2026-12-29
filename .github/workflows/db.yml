@@ -23,6 +23,16 @@ jobs:
       - run: |
           eval "$(supabase status -o env)"
           API_URL="$API_URL" ANON_KEY="$ANON_KEY" SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" node tests/integration/platform-live.mjs
+      - name: Demo účty (testovacie osoby pilotu) sa dajú založiť a prihlásiť heslom
+        run: |
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "select public._demo_setup(); select public._demo_setup();" \
+            -c "select public._demo_user('0000d000-0000-4000-8000-0000000000c1', 'ci-demo@example.com', extensions.crypt('Ci-demo-heslo-1', extensions.gen_salt('bf')), 'CI demo');" \
+            -c "select count(*) as demo_users from auth.users where email like 'demo-%@example.com';" \
+            -c "select count(*) as demo_links from customer_links where user_id::text like '0000d000-%' or org_id::text like '0000d000-%';"
+          curl -sf -X POST "$API_URL/auth/v1/token?grant_type=password" -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' \
+            -d '{"email":"ci-demo@example.com","password":"Ci-demo-heslo-1"}' | grep -q access_token
+          echo "DEMO LOGIN PASS"
 
   db-deploy:
     needs: db-test

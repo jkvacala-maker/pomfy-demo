@@ -24,6 +24,12 @@ const mem = {
 };
 const asKey = (slug) => `vp.as.${slug}`;
 const cartKey = (slug, as) => `vp.cart.${slug}.${as}`;
+// Košíky a voľba „Nakupujem ako“ patria prihlásenej osobe: pri odhlásení ich zmažeme.
+function forgetLocal() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('vp.cart.') || k.startsWith('vp.as.')) localStorage.removeItem(k);
+  } catch { /* bez úložiska nie je čo mazať */ }
+}
 
 export function go(hash) {
   if (location.hash === hash) route();
@@ -104,6 +110,22 @@ function login(params) {
       await afterLogin();
     } catch (err) { toast(authError(err.message) || err.message); }
   };
+}
+
+// Odkaz testovacieho účtu: odhlási doterajšieho používateľa, prihlási demo osobu a otvorí cieľ (t=…).
+async function demoLogin(params) {
+  const target = params.get('t') || '#/';
+  try {
+    if (S.user) await api.auth.signOut();
+    forgetLocal();
+    await api.auth.password(params.get('e') || '', params.get('p') || '');
+    history.replaceState?.(null, '', `${location.pathname || ''}${target}`);
+    await loadMe();
+    if (location.hash !== target) location.hash = target; else route();
+  } catch (err) {
+    loginNotice = `Testovací odkaz nefunguje: ${authError(err.message) || err.message}`;
+    go('#/prihlasenie');
+  }
 }
 
 async function afterLogin() {
@@ -487,7 +509,7 @@ function accountScreen() {
     if (String(formData(e.target).confirm || '').trim().toUpperCase() !== 'ZMAZAŤ') { toast('Napíšte ZMAZAŤ'); return; }
     try {
       await api.rpc('delete_account');
-      await api.auth.signOut();
+      await api.auth.signOut(); forgetLocal();
       await loadMe();
       toast('Účet je zmazaný');
       go('#/prihlasenie');
@@ -495,7 +517,7 @@ function accountScreen() {
   };
   view.onclick = async (e) => {
     if (!e.target.closest('[data-logout]')) return;
-    await api.auth.signOut();
+    await api.auth.signOut(); forgetLocal();
     await loadMe();
     go('#/prihlasenie');
   };
@@ -601,6 +623,7 @@ export async function route() {
   if (!S.loaded) {
     try { await loadMe(); } catch (err) { view.innerHTML = errorBox(err); return; }
   }
+  if (page === 'demo') { await demoLogin(params); return; }
   if (page === 'prihlasenie') { if (S.user) go('#/'); else login(params); return; }
   if (!S.user) { needLogin(); return; }
   try {

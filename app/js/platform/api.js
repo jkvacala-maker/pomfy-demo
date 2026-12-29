@@ -101,6 +101,12 @@ export function createApi({ url, key, fetch: doFetch = (...a) => globalThis.fetc
         save(toSession(t));
         return session.user;
       },
+      // Testovacie účty pilotu: prihlásenie heslom z odkazu (#/demo?e=…&p=…).
+      async password(email, password) {
+        const t = await raw('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } });
+        save(toSession(t));
+        return session.user;
+      },
       fromHash(hash) {
         const t = parseAuthHash(hash);
         if (!t) return false;
