@@ -426,9 +426,9 @@ export const timeline = (events) => `<ol class="timeline">${events.map((ev) => {
 }).join('')}</ol>`;
 
 const when = (at) => { if (!at) return ''; const d = new Date(at); return `${d.getDate()}. ${d.getMonth() + 1}. ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
-const progress = (steps) => `<ol class="track">${steps.map((s) => `<li class="track__step is-${s.state}">
-  <span class="track__dot" aria-hidden="true">${s.state === 'done' ? '✓' : s.state === 'cancelled' ? '✕' : ''}</span>
-  <span class="track__text"><strong>${esc(s.label)}</strong>${s.at ? `<small>${when(s.at)}</small>` : s.state === 'now' ? '<small>práve teraz</small>' : ''}</span></li>`).join('')}</ol>`;
+const progress = (steps) => `<ol class="otrack">${steps.map((s) => `<li class="otrack__step is-${s.state}">
+  <span class="otrack__dot" aria-hidden="true">${s.state === 'done' ? '✓' : s.state === 'cancelled' ? '✕' : ''}</span>
+  <span class="otrack__text"><strong>${esc(s.label)}</strong>${s.at ? `<small>${when(s.at)}</small>` : s.state === 'now' ? '<small>práve teraz</small>' : ''}</span></li>`).join('')}</ol>`;
 
 async function orderScreen(id) {
   brand(null);

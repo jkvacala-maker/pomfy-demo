@@ -60,18 +60,18 @@
 .phrow label { display: flex; align-items: center; gap: 8px; }
 
 /* Detail objednávky: cesta so stavmi */
-.track { list-style: none; margin: 16px 0 20px; padding: 16px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
-.track__step { position: relative; display: flex; gap: 14px; padding-bottom: 18px; color: var(--muted); }
-.track__step:last-child { padding-bottom: 0; }
-.track__step:not(:last-child)::after { content: ''; position: absolute; left: 13px; top: 30px; bottom: 2px; width: 2px; background: var(--line); }
-.track__dot { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: .8rem; font-weight: 700; border: 2px solid var(--line); background: var(--paper); color: #fff; }
-.track__text strong { display: block; font-weight: 600; }
-.track__text small { font-size: .8rem; }
-.track__step.is-done { color: var(--ink); }
-.track__step.is-done .track__dot { background: var(--ok); border-color: var(--ok); }
-.track__step.is-done:not(:last-child)::after { background: var(--ok); }
-.track__step.is-now { color: var(--ink); }
-.track__step.is-now .track__dot { background: var(--gold); border-color: var(--gold); box-shadow: 0 0 0 6px rgb(176 141 87 / .22); }
-.track__step.is-now strong { color: var(--wine); }
-.track__step.is-cancelled { color: var(--err); }
-.track__step.is-cancelled .track__dot { background: var(--err); border-color: var(--err); }
+.otrack { list-style: none; margin: 16px 0 20px; padding: 16px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
+.otrack__step { position: relative; display: flex; gap: 14px; padding-bottom: 18px; color: var(--muted); }
+.otrack__step:last-child { padding-bottom: 0; }
+.otrack__step:not(:last-child)::after { content: ''; position: absolute; left: 13px; top: 30px; bottom: 2px; width: 2px; background: var(--line); }
+.otrack__dot { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: .8rem; font-weight: 700; border: 2px solid var(--line); background: var(--paper); color: #fff; }
+.otrack__text strong { display: block; font-weight: 600; }
+.otrack__text small { font-size: .8rem; }
+.otrack__step.is-done { color: var(--ink); }
+.otrack__step.is-done .otrack__dot { background: var(--ok); border-color: var(--ok); }
+.otrack__step.is-done:not(:last-child)::after { background: var(--ok); }
+.otrack__step.is-now { color: var(--ink); }
+.otrack__step.is-now .otrack__dot { background: var(--gold); border-color: var(--gold); box-shadow: 0 0 0 6px rgb(176 141 87 / .22); }
+.otrack__step.is-now strong { color: var(--wine); }
+.otrack__step.is-cancelled { color: var(--err); }
+.otrack__step.is-cancelled .otrack__dot { background: var(--err); border-color: var(--err); }
