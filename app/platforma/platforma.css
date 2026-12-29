@@ -75,3 +75,17 @@
 .otrack__step.is-now strong { color: var(--wine); }
 .otrack__step.is-cancelled { color: var(--err); }
 .otrack__step.is-cancelled .otrack__dot { background: var(--err); border-color: var(--err); }
+
+/* Domov: stav prístupu a zľava */
+.wcard .disc { font-weight: 600; color: var(--ok); }
+.codeform { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
+.codeform .field { margin: 0; }
+.codeform .btn--sm { margin: 0 0 4px; }
+
+/* Účet: vzdušnejšie rozostupy */
+#prof .btn { margin-top: 18px; }
+.acct-sep { height: 1px; background: var(--line); margin: 26px 0 18px; }
+.acct-del { margin-top: 26px; }
+.acct-del form { margin-top: 4px; }
+.acct-del .btn { margin-top: 12px; }
+.btn--danger { color: var(--err); border-color: var(--err); }

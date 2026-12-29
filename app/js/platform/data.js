@@ -2,7 +2,7 @@
 import * as M from './model.js';
 
 export const WINERY_COLS = 'id,slug,name,short_name,about,address,city,phone,email,logo_path,color_main,color_accent,visibility,company_discount,shipping,free_from,cutoff_hour,order_prefix';
-const LINK_COLS = 'id,winery_id,user_id,org_id,status,discount_rate,region_id,wineries(id,slug,name,short_name,visibility,logo_path,color_main,color_accent)';
+const LINK_COLS = 'id,winery_id,user_id,org_id,status,discount_rate,region_id,wineries(id,slug,name,short_name,visibility,logo_path,color_main,color_accent,company_discount)';
 
 export async function me(api, uid) {
   const [profile, access, orgs, platformAdmin] = await Promise.all([

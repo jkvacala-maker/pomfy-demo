@@ -146,6 +146,8 @@ function wineryCard(w, note = '') {
     <strong>${esc(w.name)}</strong>${note ? `<small>${note}</small>` : ''}</a>`;
 }
 
+const ACCESS_TEXT = { approved: 'Prístup schválený', pending: 'Prístup požiadaný', blocked: 'Prístup zablokovaný' };
+
 async function home() {
   brand(null);
   tabs(TABS.shop, 'domov');
@@ -153,7 +155,11 @@ async function home() {
   const mine = new Map();
   for (const l of S.links) if (l.wineries) mine.set(l.winery_id, { w: l.wineries, links: [...(mine.get(l.winery_id)?.links || []), l] });
   const others = pub.filter((w) => !mine.has(w.id) && !S.access.find((a) => a.winery_id === w.id));
-  const linkNote = (l) => `${l.org_id ? esc(S.orgs.find((o) => o.id === l.org_id)?.name || 'Firma') : 'Osobne'}: ${M.STATUS_TEXT[l.status]}`;
+  const linkNote = (l) => {
+    const who = l.org_id ? `${esc(S.orgs.find((o) => o.id === l.org_id)?.name || 'Firma')}: ` : '';
+    const rate = l.status === 'approved' ? M.rateFor(l, l.wineries, !!l.org_id) : 0;
+    return `${who}${ACCESS_TEXT[l.status] || l.status}${rate ? ` · <b class="disc">zľava ${M.pct(rate)}</b>` : ''}`;
+  };
   view.innerHTML = `
     <section class="hero">
       <div class="eyebrow">Vínna platforma</div>
@@ -176,10 +182,9 @@ async function home() {
         <button class="btn btn--sm" type="button" data-add="${esc(w.slug)}">Pridať</button></div>`).join('') : '<p class="muted">Všetky verejné vinárstva už máte medzi svojimi.</p>'}
     </details>
     <details class="box fold">
-      <summary>Mám kód vinárstva <small>pre vinárstva na kód</small></summary>
-      <form id="join" novalidate>
-        ${field('slug', 'Vinárstvo (adresa)', '', { extra: 'placeholder="napr. pomfy" autocapitalize="off"' })}
-        ${field('code', 'Kód vinárstva', '', { extra: 'autocapitalize="characters"' })}
+      <summary>Mám kód vinárstva <small>dostali ste ho od vinárstva</small></summary>
+      <form id="join" class="codeform" novalidate>
+        ${field('code', 'Kód vinárstva', '', { extra: 'autocapitalize="characters" autocomplete="off" placeholder="napr. VINO2026"' })}
         <button class="btn btn--sm" type="submit">Pridať</button>
       </form>
     </details>`;
@@ -203,8 +208,14 @@ async function home() {
   };
   document.getElementById('join').onsubmit = async (e) => {
     e.preventDefault();
-    const d = formData(e.target);
-    await join(String(d.slug || '').trim().toLowerCase(), String(d.code || '').trim(), null);
+    const code = String(formData(e.target).code || '').trim();
+    if (!code) { toast('Zadajte kód vinárstva'); return; }
+    try {
+      const r = await api.rpc('join_by_code', { p_code: code, p_org: null });
+      await loadMe();
+      toast(r.status === 'approved' ? 'Pridané. Môžete nakupovať.' : 'Žiadosť odoslaná, vinárstvo ju schváli.');
+      go(`#/v/${r.slug}`);
+    } catch (err) { toast(err.message); }
   };
 }
 
@@ -522,15 +533,18 @@ function accountScreen() {
       ${field('address', 'Ulica a číslo', S.profile?.address || '', { extra: 'autocomplete="street-address"' })}
       ${field('city', 'PSČ a mesto', S.profile?.city || '', { extra: 'autocomplete="address-level2"' })}
       <p class="muted">Adresu predvyplníme pri doručení kuriérom.</p>
-      <button class="btn btn--block" type="submit">Uložiť</button>
+      <button class="btn btn--block" type="submit">Uložiť zmeny</button>
     </form>
+    <div class="acct-sep"></div>
     <button class="btn btn--ghost btn--block" data-logout>Odhlásiť sa</button>
-    <form id="del" class="box" novalidate>
-      <strong>Zmazať účet</strong>
-      <p class="muted">Vinárstvám ostanú objednávky bez vašich osobných údajov. Napíšte ZMAZAŤ.</p>
-      ${field('confirm', 'Potvrdenie', '')}
-      <button class="btn btn--ghost btn--block" type="submit">Zmazať účet</button>
-    </form>`;
+    <details class="box fold acct-del">
+      <summary>Zmazať účet</summary>
+      <form id="del" novalidate>
+        <p class="muted">Vinárstvám ostanú objednávky bez vašich osobných údajov. Pre potvrdenie napíšte ZMAZAŤ.</p>
+        ${field('confirm', 'Potvrdenie', '', { extra: 'autocomplete="off" placeholder="ZMAZAŤ"' })}
+        <button class="btn btn--ghost btn--block btn--danger" type="submit">Zmazať účet natrvalo</button>
+      </form>
+    </details>`;
   document.getElementById('prof').onsubmit = async (e) => {
     e.preventDefault();
     const { email, ...d } = formData(e.target);

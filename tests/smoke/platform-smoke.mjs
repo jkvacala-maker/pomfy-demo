@@ -57,6 +57,7 @@ const RPC = {
   place_order: (a) => ({ ...order, id: 'ord-2', number: 'PMF-00002', ...a }),
   cancel_order: () => ({ ...order, status: 'cancelled' }),
   join_winery: () => ({ id: 'l-2', status: 'approved' }),
+  join_by_code: () => ({ slug: 'pomfy', status: 'approved' }),
   accept_invitation: () => ({ kind: 'customer', winery_id: WID }),
   stock_overview: () => [{ id: 'v-1', slug: 'rizling', name: 'Rizling rýnsky', stock: 8, low_stock: 12, available: true, last_move: order.created_at }, { id: 'v-2', slug: 'frankovka', name: 'Frankovka', stock: null, low_stock: 12, available: false, last_move: null }],
   winery_customers: () => [
@@ -152,6 +153,11 @@ if (MODE === 'customer') {
   await submit('org', { name: 'Nová firma', ico: '87 654 321', dic: '', address: 'A 1', city: 'B' });
   expect('organization inserted with digits', calls.some((c) => c.method === 'POST' && c.path === '/rest/v1/organizations' && c.body.ico === '87654321'));
   await go('#/ucet', 'account');
+  expect('account shows e-mail and address fields', html().includes('name="email"') && html().includes('name="address"') && html().includes('name="city"'));
+  await go('#/', 'home again');
+  expect('home: access status text', html().includes('Prístup schválený') && !html().includes('Osobne:'));
+  await submit('join', { code: 'vino24' });
+  expect('home: join only by code', rpcCalls('join_by_code').at(-1)?.body.p_code === 'vino24');
   await go('#/pridat/pomfy/VINO24', 'join link');
   await click('[data-join]', { join: 'me' });
   expect('join with code', rpcCalls('join_winery').at(-1)?.body.p_code === 'VINO24');
