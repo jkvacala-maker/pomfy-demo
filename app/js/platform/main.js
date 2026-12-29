@@ -182,7 +182,7 @@ async function home() {
         <button class="btn btn--sm" type="button" data-add="${esc(w.slug)}">Pridať</button></div>`).join('') : '<p class="muted">Všetky verejné vinárstva už máte medzi svojimi.</p>'}
     </details>
     <details class="box fold">
-      <summary>Mám kód vinárstva <small>dostali ste ho od vinárstva</small></summary>
+      <summary>Mám kód vinárstva <small>od vinárstva</small></summary>
       <form id="join" class="codeform" novalidate>
         ${field('code', 'Kód vinárstva', '', { extra: 'autocapitalize="characters" autocomplete="off" placeholder="napr. VINO2026"' })}
         <button class="btn btn--sm" type="submit">Pridať</button>
