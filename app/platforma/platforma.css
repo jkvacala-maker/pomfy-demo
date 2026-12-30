@@ -110,3 +110,27 @@
 @keyframes cartdrop { 0% { transform: scale(1); } 40% { transform: scale(.9); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .cartfab.is-bump, .cartfab.is-drop { animation: none; } }
 .pgrid { padding-bottom: 76px; }
+
+/* Rozvoz */
+.route-cta { margin: 4px 0 14px; }
+.rrow { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; padding: 12px; margin-bottom: 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
+.rrow input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--wine); }
+.rrow small { display: block; color: var(--muted); font-size: .8rem; margin-top: 2px; }
+.rrow .status { font-size: .72rem; white-space: nowrap; }
+.rplan { margin-top: 16px; }
+.rcheck { display: flex; align-items: center; gap: 8px; margin: 4px 0 14px; font-size: .92rem; }
+.rcheck input { width: 18px; height: 18px; accent-color: var(--wine); }
+.rstops { list-style: none; padding: 0; margin: 12px 0 16px; }
+.rstop { position: relative; display: flex; gap: 12px; padding: 0 0 16px; }
+.rstop:not(:last-child)::after { content: ''; position: absolute; left: 15px; top: 34px; bottom: 2px; width: 2px; background: var(--line); }
+.rstop__n { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--wine); color: #fff; font-weight: 700; font-size: .9rem; }
+.rstop--home .rstop__n { background: var(--cream); border: 2px solid var(--line); }
+.rstop.is-done .rstop__n { background: var(--ok); }
+.rstop.is-done .rstop__body { opacity: .6; }
+.rstop strong { display: block; }
+.rstop small { display: block; color: var(--muted); font-size: .8rem; margin-top: 2px; }
+.rstop .rwarn { color: #7a5a1f; }
+.rstop__acts { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 8px; font-size: .85rem; }
+.rstop__acts a { color: var(--wine); font-weight: 600; text-decoration: none; }
+.rexport { display: grid; gap: 10px; margin-bottom: 14px; }
+.route-go { margin-top: 6px; }

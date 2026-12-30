@@ -5,9 +5,13 @@ import { esc, field, select, formData, toast, STATUS_CLASS, ICON, TYPE, copyBox,
 import { formatPrice } from '../shop.js';
 import { formatDay, isoDate } from '../delivery.js';
 import { isOpen, nextAction, notificationFor, statusLabel, sumDays } from '../orders.js';
+import * as RT from './route.js';
 
+const ROAD = ['delivery', 'courier'];
+const onRoad = (o) => ROAD.includes(o.fulfilment.type) && ['ready', 'shipped'].includes(o.status);
 const FILTERS = [
-  ['aktivne', 'Aktívne', (o) => isOpen(o)],
+  ['otvorene', 'Otvorené', (o) => isOpen(o)],
+  ['rozvoz', '🚚 Na rozvoz', onRoad],
   ['new', 'Nové', (o) => o.status === 'new'],
   ['preparing', 'Pripravuje sa', (o) => o.status === 'preparing'],
   ['ready', 'Pripravené', (o) => o.status === 'ready'],
@@ -38,6 +42,7 @@ export async function renderStaff(ctx, parts, params) {
     ['prehlad', `${c.base}/prehlad`, '📊', 'Prehľad'], ['nastavenia', `${c.base}/nastavenia`, '⚙️', 'Nastavenia'],
   ], active);
   if (page === 'obj' && id) return orderDetail(c, id);
+  if (page === 'rozvoz') return deliveryRoute(c);
   if (page === 'sklad') return stock(c);
   if (page === 'odberatelia') return customers(c, params);
   if (page === 'prehlad') return overview(c);
@@ -51,10 +56,10 @@ const hero = (c, title) => `<div class="eyebrow">Winery Staff · ${esc(c.w.short
 async function inbox(c, params) {
   const rows = await D.wineryOrders(c.api, c.w.id);
   const all = rows.map(M.orderView);
-  const f = params.get('filter') || 'aktivne';
+  const f = params.get('filter') === 'aktivne' ? 'otvorene' : params.get('filter') || 'otvorene';
   const [, , test] = FILTERS.find((x) => x[0] === f) || FILTERS[0];
   const sortKey = (o) => `${o.fulfilment.date || '9999'}-${o.createdAt}`;
-  const list = all.filter(test).sort((a, b) => (f === 'aktivne' ? sortKey(a).localeCompare(sortKey(b)) : 0));
+  const list = all.filter(test).sort((a, b) => (['otvorene', 'rozvoz'].includes(f) ? sortKey(a).localeCompare(sortKey(b)) : 0));
   const count = (t) => all.filter(t).length;
   const today = isoDate(new Date());
   c.view.innerHTML = `
@@ -66,6 +71,7 @@ async function inbox(c, params) {
         <div><strong>${count((o) => isOpen(o) && o.fulfilment.date === today)}</strong><small>na dnes</small></div>
       </div></section>
     <div class="chips">${FILTERS.map(([k, l, t]) => `<a class="chip ${k === f ? 'is-on' : ''}" href="${c.base}?filter=${k}">${l} ${count(t) ? `<b>${count(t)}</b>` : ''}</a>`).join('')}</div>
+    ${f === 'rozvoz' ? `<a class="btn btn--block route-cta" href="${c.base}/rozvoz">🗺️ Naplánovať rozvoz${count(onRoad) ? ` · ${count(onRoad)} obj.` : ''}</a>` : ''}
     ${list.length ? list.map((o) => {
       const picked = o.lines.filter((l) => o.picked[l.id]).length;
       return `<a class="aorder" href="${c.base}/obj/${esc(o.id)}">
@@ -118,6 +124,147 @@ async function orderDetail(c, id) {
     if (!reason) { toast('Napíšte dôvod pre zákazníka'); return; }
     try { await c.api.rpc('cancel_order', { p_order: o.id, p_reason: reason }); toast('Objednávka zrušená'); c.route(); } catch (err) { toast(err.message); }
   };
+}
+
+// Rozvoz ------------------------------------------------------------------------------------------------
+const GEO_KEY = 'vp.geo';
+const plans = {};
+const geoCache = () => { try { return new Map(Object.entries(JSON.parse(localStorage.getItem(GEO_KEY)) || {})); } catch { return new Map(); } };
+const saveGeo = (m) => { try { localStorage.setItem(GEO_KEY, JSON.stringify(Object.fromEntries(m))); } catch { /* bez úložiska */ } };
+const place = (address, city) => [address, city].filter(Boolean).join(', ');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function deliveryRoute(c) {
+  const rows = await D.wineryOrders(c.api, c.w.id);
+  const all = rows.map(M.orderView).filter(onRoad).sort((a, b) => `${a.fulfilment.date || ''}${a.number}`.localeCompare(`${b.fulfilment.date || ''}${b.number}`));
+  const ready = all.filter((o) => o.status === 'ready');
+  const going = all.filter((o) => o.status === 'shipped');
+  const plan = plans[c.slug] || (plans[c.slug] = { sel: new Set(all.map((o) => o.id)), loop: true, start: place(c.w.address, c.w.city), result: null });
+  for (const id of [...plan.sel]) if (!all.find((o) => o.id === id)) plan.sel.delete(id);
+  const today = isoDate(new Date());
+  const row = (o) => `<label class="rrow">
+      <input type="checkbox" data-sel="${esc(o.id)}" ${plan.sel.has(o.id) ? 'checked' : ''}>
+      <span><strong>${esc(custName(o))}</strong><small>${esc(place(o.fulfilment.address, o.fulfilment.city) || 'bez adresy')}</small>
+        <small>${esc(o.number)} · ${o.totals.bottles} fl. · ${ICON[o.fulfilment.type]} ${o.fulfilment.date ? (o.fulfilment.date === today ? 'dnes' : formatDay(o.fulfilment.date)) : 'čo najskôr'}${o.fulfilment.window ? `, ${esc(o.fulfilment.window)}` : ''}</small></span>
+      <span class="status ${STATUS_CLASS[o.status]}">${esc(label(o))}</span></label>`;
+  const r = plan.result;
+  c.view.innerHTML = `
+    <a class="back" href="${c.base}?filter=rozvoz">← Objednávky na rozvoz</a>
+    ${hero(c, 'Rozvoz')}
+    ${all.length ? '' : '<div class="empty"><span>🚚</span>Žiadna objednávka nie je pripravená na rozvoz. Keď objednávku s rozvozom označíte „Pripravená“, objaví sa tu.</div>'}
+    ${ready.length ? `<h2>Pripravené na naloženie <small class="muted">${ready.length}</small></h2>${ready.map(row).join('')}` : ''}
+    ${going.length ? `<h2>Na ceste <small class="muted">${going.length}</small></h2>${going.map(row).join('')}` : ''}
+    ${all.length ? `<div class="box rplan">
+      ${field('start', 'Štart (odkiaľ vyrážate)', plan.start)}
+      <label class="rcheck"><input type="checkbox" data-loop ${plan.loop ? 'checked' : ''}> Na konci návrat na štart</label>
+      <button class="btn btn--block" type="button" data-plan ${plan.sel.size ? '' : 'disabled'}>🧭 Vypočítať najlepšiu trasu · ${RT.stopsFromOrders(all.filter((o) => plan.sel.has(o.id))).length} zastávok</button>
+    </div>` : ''}
+    <div id="rresult">${r ? routeResult(c, r, plan) : ''}</div>`;
+
+  c.view.onchange = (e) => {
+    const s = e.target.closest('[data-sel]');
+    if (s) { if (s.checked) plan.sel.add(s.dataset.sel); else plan.sel.delete(s.dataset.sel); plan.result = null; c.route(); return; }
+    if (e.target.closest('[data-loop]')) { plan.loop = e.target.checked; plan.result = null; c.route(); return; }
+    if (e.target.name === 'start') { plan.start = String(e.target.value || '').trim(); plan.result = null; }
+  };
+  c.view.onclick = async (e) => {
+    if (e.target.closest('[data-plan]')) {
+      plan.start = String(c.view.querySelector('[name="start"]')?.value || plan.start).trim();
+      const chosen = all.filter((o) => plan.sel.has(o.id));
+      const box = document.getElementById('rresult');
+      try {
+        plan.result = await computeRoute(plan, chosen, (msg) => { if (box) box.innerHTML = `<div class="hint hint--gold">${esc(msg)}</div>`; });
+        c.route();
+      } catch (err) { toast(err.message); if (box) box.innerHTML = ''; }
+      return;
+    }
+    const go = e.target.closest('[data-depart]');
+    if (go) {
+      go.disabled = true;
+      try {
+        const ids = ready.filter((o) => plan.sel.has(o.id)).map((o) => o.id);
+        for (const id of ids) await c.api.rpc('advance_order', { p_order: id });
+        if (plan.result) plan.result.stops = plan.result.stops.map((x) => (x.ids.some((id) => ids.includes(id)) ? { ...x, shipped: true } : x));
+        toast(`${ids.length} ${ids.length === 1 ? 'objednávka je' : 'objednávky sú'} na ceste`);
+        c.route();
+      } catch (err) { toast(err.message); go.disabled = false; }
+      return;
+    }
+    const done = e.target.closest('[data-delivered]');
+    if (done) {
+      done.disabled = true;
+      try {
+        for (const id of done.dataset.delivered.split(',')) await c.api.rpc('advance_order', { p_order: id });
+        toast('Doručené');
+        if (plan.result) plan.result.stops = plan.result.stops.map((s) => (s.ids.join(',') === done.dataset.delivered ? { ...s, delivered: true } : s));
+        c.route();
+      } catch (err) { toast(err.message); done.disabled = false; }
+    }
+  };
+}
+
+/** Geokóduje štart a zastávky (OpenStreetMap, max. 1 dopyt za sekundu) a zoradí zastávky do najkratšej trasy. */
+async function computeRoute(plan, orders, progress) {
+  const cache = geoCache();
+  const stops = RT.stopsFromOrders(orders);
+  const places = [{ text: plan.start, city: plan.start.split(',').pop().trim() }, ...stops.map((s) => ({ text: place(s.address, s.city), city: s.city }))];
+  const coords = [];
+  let fresh = 0;
+  for (const [i, p] of places.entries()) {
+    progress(`Hľadám adresy na mape… ${i + 1}/${places.length}`);
+    const cached = cache.has(p.text.toLowerCase());
+    if (!cached && fresh++) await wait(1100);
+    coords.push(await RT.geocode(p.text, { cache, city: p.city }));
+  }
+  saveGeo(cache);
+  const [startPt, ...stopPts] = coords;
+  if (!startPt) throw new Error('Štart sa na mape nenašiel. Upravte adresu štartu.');
+  const found = stops.map((s, i) => ({ s, pt: stopPts[i] })).filter((x) => x.pt);
+  const missing = stops.map((s, i) => ({ s, pt: stopPts[i] })).filter((x) => !x.pt);
+  const order = RT.optimizeOrder(startPt, found.map((x) => x.pt), plan.loop);
+  const seq = [...order.map((i) => found[i]), ...missing];
+  let prev = startPt;
+  const out = seq.map(({ s, pt }) => {
+    const km = pt ? RT.haversine(prev, pt) : null;
+    if (pt) prev = pt;
+    const names = s.orders.map(custName);
+    return { place: place(s.address, s.city), names, ids: s.orders.map((o) => o.id), numbers: s.orders.map((o) => o.number),
+      bottles: s.orders.reduce((n, o) => n + o.totals.bottles, 0), phone: s.orders.map((o) => o.customer.phone || o.fulfilment.phone).find(Boolean) || '',
+      shipped: s.orders.every((o) => o.status === 'shipped'), km, approx: Boolean(pt?.approx), missing: !pt };
+  });
+  const back = plan.loop && found.length ? RT.haversine(prev, startPt) : 0;
+  const km = out.reduce((n, x) => n + (x.km || 0), 0) + back;
+  return { start: plan.start, loop: plan.loop, stops: out, km, back };
+}
+
+function routeResult(c, r, plan) {
+  const places = r.stops.map((s) => s.place);
+  const end = r.loop ? r.start : null;
+  const g = RT.googleLinks(r.start, places, end);
+  const readyCount = r.stops.filter((s) => !s.shipped && !s.delivered).reduce((n, s) => n + s.ids.length, 0);
+  const road = Math.round(r.km * 1.3);
+  return `<h2>Trasa · ${r.stops.length} ${r.stops.length === 1 ? 'zastávka' : r.stops.length < 5 ? 'zastávky' : 'zastávok'}</h2>
+    <p class="muted">Cca ${road} km po cestách (vzdušne ${Math.round(r.km)} km)${r.loop ? ', s návratom na štart' : ''}. Presnú trasu a čas dopočíta navigácia.</p>
+    <ol class="rstops">
+      <li class="rstop rstop--home"><span class="rstop__n">🏠</span><span><strong>Štart</strong><small>${esc(r.start)}</small></span></li>
+      ${r.stops.map((s, i) => `<li class="rstop ${s.delivered ? 'is-done' : ''}"><span class="rstop__n">${s.delivered ? '✓' : i + 1}</span>
+        <span class="rstop__body"><strong>${esc(s.names.join(', '))}</strong><small>${esc(s.place)}</small>
+          <small>${s.numbers.map(esc).join(', ')} · ${s.bottles} fl.${s.km != null ? ` · +${(s.km * 1.3).toFixed(1).replace('.', ',')} km` : ''}</small>
+          ${s.missing ? '<small class="rwarn">Adresa sa na mape nenašla, zastávka je zaradená na koniec.</small>' : s.approx ? '<small class="rwarn">Presná adresa sa nenašla, poloha podľa obce.</small>' : ''}
+          <span class="rstop__acts">
+            <a href="${RT.googleStop(s.place)}" target="_blank" rel="noopener">Google</a>
+            <a href="${RT.appleStop(s.place)}" target="_blank" rel="noopener">Apple</a>
+            ${s.phone ? `<a href="tel:${esc(s.phone.replace(/\s+/g, ''))}">📞 Volať</a>` : ''}
+            ${s.shipped && !s.delivered ? `<button class="btn btn--sm" type="button" data-delivered="${esc(s.ids.join(','))}">Doručené</button>` : ''}
+          </span></span></li>`).join('')}
+      ${r.loop ? `<li class="rstop rstop--home"><span class="rstop__n">🏠</span><span><strong>Návrat</strong><small>+${(r.back * 1.3).toFixed(1).replace('.', ',')} km</small></span></li>` : ''}
+    </ol>
+    <div class="rexport">
+      ${g.map((u, i) => `<a class="btn btn--block" href="${u}" target="_blank" rel="noopener">🗺️ Google Mapy${g.length > 1 ? ` · úsek ${i + 1}/${g.length}` : ''}</a>`).join('')}
+      <a class="btn btn--ghost btn--block" href="${RT.appleLink(r.start, places, end)}" target="_blank" rel="noopener">🍎 Apple Mapy</a>
+    </div>
+    ${readyCount ? `<button class="btn btn--block route-go" type="button" data-depart>🚚 Vyraziť · ${readyCount} ${readyCount === 1 ? 'objednávka' : readyCount < 5 ? 'objednávky' : 'objednávok'} na cestu</button>
+      <p class="demo-note">Zákazníci uvidia „Na ceste“. Pri každej zastávke potom kliknite „Doručené“.</p>` : ''}`;
 }
 
 // Sklad -------------------------------------------------------------------------------------------------
