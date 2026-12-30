@@ -220,6 +220,7 @@ if (MODE === 'staff') {
   await go('#/admin/pomfy/prehlad', 'overview');
   expect('overview', html().includes('objednávok dnes') && html().includes('Posledných 30 dní'));
   await go('#/admin/pomfy/nastavenia', 'settings');
+  expect('settings: pickup hours and regions editor', html().includes('Osobný odber') && html().includes('Rozvoz po regiónoch') && html().includes('data-delregion="r-1"') && html().includes('8:00 – 11:00, 13:00 – 16:00'));
   expect('settings show team, shop link, code and wines', html().includes('jan@x.sk') && html().includes('#/v/pomfy') && html().includes('value="VINO24"') && html().includes('Pridať víno'));
   await submit('ws', { name: 'Vinárstvo Martin Pomfy', short_name: 'Pomfy', visibility: 'code', join_code: ' vino25 ', company_discount: '0.1', shipping: '4,90', free_from: '70', cutoff_hour: '14', order_prefix: 'pmf', color_main: '#4a1626', color_accent: '#b08d57' });
   const wp = calls.filter((c) => c.method === 'PATCH' && c.path === '/rest/v1/wineries').at(-1)?.body;

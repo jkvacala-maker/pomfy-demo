@@ -443,8 +443,20 @@ async function overview(c) {
 // Nastavenia: vinárstvo, vína, tím ---------------------------------------------------------------------------
 const DAY_NAMES = ['Nedeľa', 'Pondelok', 'Utorok', 'Streda', 'Štvrtok', 'Piatok', 'Sobota'];
 
+const DAY_SHORT = ['Ne', 'Po', 'Ut', 'St', 'Št', 'Pi', 'So'];
+function regionForm(r) {
+  const days = new Set(r?.days || []);
+  return `<form class="box rform" ${r ? `data-region="${esc(r.id)}"` : ''} novalidate>
+    ${r ? '' : '<strong>Pridať región</strong>'}
+    ${field('name', 'Názov regiónu', r?.name || '', { extra: 'placeholder="napr. Bratislava a okolie"' })}
+    <div class="field"><span class="field__label">Dni rozvozu</span><div class="daypick">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label><input type="checkbox" name="d-${d}" ${days.has(d) ? 'checked' : ''}><span>${DAY_SHORT[d]}</span></label>`).join('')}</div></div>
+    ${field('windows', 'Časové okná (oddeľte čiarkou)', (r?.windows || []).join(', '), { extra: 'placeholder="8:00 – 11:00, 13:00 – 16:00"' })}
+    <div class="wform__row">${r ? `<button class="link" type="button" data-delregion="${esc(r.id)}">Odstrániť</button>` : '<span></span>'}<button class="btn btn--ghost" type="submit">${r ? 'Uložiť' : 'Pridať región'}</button></div>
+  </form>`;
+}
+
 async function settings(c, params) {
-  const { wines, team, code, pickup } = await D.settingsData(c.api, c.w.id);
+  const { wines, team, code, pickup, regions } = await D.settingsData(c.api, c.w.id);
   const w = c.w;
   const invite = params.get('pozvanka');
   const shopLink = `${c.BASE}#/v/${w.slug}`;
@@ -482,6 +494,11 @@ async function settings(c, params) {
       }).join('')}
       <button class="btn btn--block" type="submit">Uložiť otváracie hodiny</button>
     </form>
+
+    <h2>Rozvoz po regiónoch</h2>
+    <p class="muted">Firmám priradíte región v Odberateľoch. Firma si potom vyberie deň a časové okno rozvozu.</p>
+    ${regions.map((r) => regionForm(r)).join('')}
+    ${regionForm(null)}
 
     <h2>Vína</h2>
     ${wines.map((x) => `<form class="box wform" data-wine="${esc(x.id)}" novalidate>
@@ -527,6 +544,28 @@ async function settings(c, params) {
       c.route();
     } catch (err) { toast(err.message); }
   };
+  for (const form of c.view.querySelectorAll('form.rform')) {
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const d = formData(e.target);
+      const rid = e.target.dataset.region;
+      const days = [0, 1, 2, 3, 4, 5, 6].filter((x) => d[`d-${x}`] === 'on');
+      const windows = String(d.windows || '').split(/[,;\n]/).map((x) => x.trim().replace(/\s*[-–]\s*/, ' – ')).filter(Boolean);
+      const name = String(d.name || '').trim();
+      if (!name) { toast('Zadajte názov regiónu'); return; }
+      if (!days.length) { toast('Vyberte aspoň jeden deň rozvozu'); return; }
+      if (!windows.length) { toast('Zadajte aspoň jedno časové okno, napr. 8:00 – 12:00'); return; }
+      try {
+        if (rid) await c.api.update('delivery_regions', { id: `eq.${rid}` }, { name, days, windows });
+        else {
+          const code = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 34) || 'region';
+          await c.api.insert('delivery_regions', { winery_id: w.id, code: `${code}-${Date.now().toString(36).slice(-4)}`, name, days, windows, sort: regions.length });
+        }
+        toast(rid ? 'Región uložený' : 'Región pridaný');
+        c.route();
+      } catch (err) { toast(err.message); }
+    };
+  }
   for (const form of c.view.querySelectorAll('form.wform')) {
     form.onsubmit = async (e) => {
       e.preventDefault();
@@ -560,6 +599,11 @@ async function settings(c, params) {
     } catch (err) { toast(err.message); }
   };
   c.view.onclick = async (e) => {
+    const del = e.target.closest('[data-delregion]');
+    if (del) {
+      try { await c.api.remove('delivery_regions', { id: `eq.${del.dataset.delregion}` }); toast('Región odstránený'); c.route(); } catch (err) { toast(err.message); }
+      return;
+    }
     const r = e.target.closest('[data-remove]');
     if (!r) return;
     try { await c.api.remove('winery_members', { winery_id: `eq.${w.id}`, user_id: `eq.${r.dataset.remove}` }); toast('Odobraté z tímu'); c.route(); } catch (err) { toast(err.message); }

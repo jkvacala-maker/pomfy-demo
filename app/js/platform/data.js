@@ -61,11 +61,12 @@ export async function customersData(api, wid) {
 }
 export const sales = (api, wid, days = 30) => api.rpc('sales_daily', { p_winery: wid, p_days: days });
 export async function settingsData(api, wid) {
-  const [wines, team, code, pickup] = await Promise.all([
+  const [wines, team, code, pickup, regions] = await Promise.all([
     api.select('wines', { winery_id: `eq.${wid}`, select: 'id,slug,name,category,price,image,summary,active,available,sort', order: 'sort,name' }),
     api.rpc('winery_team', { p_winery: wid }),
     api.rpc('winery_join_code', { w: wid }),
     api.select('pickup_hours', { winery_id: `eq.${wid}`, select: 'weekday,opens,closes' }),
+    api.select('delivery_regions', { winery_id: `eq.${wid}`, select: 'id,code,name,days,windows,sort', order: 'sort,name' }),
   ]);
-  return { wines, team, code, pickup };
+  return { wines, team, code, pickup, regions };
 }

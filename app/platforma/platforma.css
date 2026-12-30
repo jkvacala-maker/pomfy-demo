@@ -139,3 +139,11 @@
 .rstop__move button { width: 36px; height: 34px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--paper); color: var(--wine); font-size: 1rem; font-weight: 700; }
 .rstop__move button:disabled { opacity: .3; }
 .rmanual { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* Nastavenia: regióny rozvozu */
+.daypick { display: flex; flex-wrap: wrap; gap: 6px; }
+.daypick label { position: relative; }
+.daypick input { position: absolute; opacity: 0; inset: 0; }
+.daypick span { display: grid; place-items: center; width: 42px; height: 38px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--paper); font-size: .88rem; font-weight: 600; color: var(--muted); }
+.daypick input:checked + span { background: var(--wine); border-color: var(--wine); color: #fff; }
+.daypick input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
