@@ -273,7 +273,10 @@ function accessNote(data, b) {
 }
 
 const qtyStep = (b) => (b.company ? CARTON : 1);
-const cartBar = (slug, count, canOrder) => (count && canOrder ? `<a class="btn btn--block obar-btn" href="#/v/${esc(slug)}/kosik">Košík · ${count} fl. →</a>` : '');
+// Plávajúci košík: drží sa vpravo dole nad záložkami, počet fliaš v odznaku.
+const cartBar = (slug, count, canOrder) => (count && canOrder
+  ? `<a class="cartfab" href="#/v/${esc(slug)}/kosik" aria-label="Košík, ${count} fliaš"><span class="cartfab__icon" aria-hidden="true">🛒</span><span class="cartfab__n">${count}</span></a>`
+  : '');
 
 async function shopScreen(slug) {
   const data = await loadWinery(slug);
@@ -317,7 +320,10 @@ async function shopScreen(slug) {
       const out = view.querySelector(`[data-q="${id}"]`);
       if (out) out.textContent = String(next || 0);
       const bar = document.getElementById('cartbar');
-      if (bar) bar.innerHTML = cartBar(slug, Object.values(b.cart).reduce((sum, x) => sum + x, 0), b.canOrder);
+      if (bar) {
+        bar.innerHTML = cartBar(slug, Object.values(b.cart).reduce((sum, x) => sum + x, 0), b.canOrder);
+        bar.querySelector('.cartfab')?.classList.add(inc ? 'is-bump' : 'is-drop');
+      }
     }
   };
   const reqorg = document.getElementById('reqorg');

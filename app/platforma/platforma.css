@@ -89,3 +89,24 @@
 .acct-del form { margin-top: 4px; }
 .acct-del .btn { margin-top: 12px; }
 .btn--danger { color: var(--err); border-color: var(--err); }
+
+/* Plávajúci košík v e-shope */
+.cartfab {
+  position: fixed; z-index: 20; bottom: calc(var(--tabs-h) + 16px + env(safe-area-inset-bottom, 0px));
+  right: max(16px, calc(50% - 240px + 16px));
+  width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--wine); color: #fff; text-decoration: none;
+  box-shadow: 0 10px 24px rgb(74 22 38 / .35), 0 2px 6px rgb(0 0 0 / .15);
+}
+.cartfab__icon { font-size: 1.6rem; line-height: 1; }
+.cartfab__n {
+  position: absolute; top: -4px; right: -4px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px;
+  display: grid; place-items: center; background: var(--gold); color: #fff; font-size: .8rem; font-weight: 700;
+  border: 2px solid var(--cream); font-variant-numeric: tabular-nums;
+}
+.cartfab.is-bump { animation: cartbump .35s ease; }
+.cartfab.is-drop { animation: cartdrop .3s ease; }
+@keyframes cartbump { 0% { transform: scale(1); } 40% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes cartdrop { 0% { transform: scale(1); } 40% { transform: scale(.9); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .cartfab.is-bump, .cartfab.is-drop { animation: none; } }
+.pgrid { padding-bottom: 76px; }
