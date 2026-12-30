@@ -35,6 +35,7 @@ const wines = [
 const org = { id: 'o-1', name: 'Bistro Pod Lipou', ico: '12345678', dic: '', address: 'Hlavná 1', city: 'Pezinok' };
 const order = { id: 'ord-1', winery_id: WID, number: 'PMF-00001', placed_by: UID, org_id: null, status: 'new', fulfilment_type: 'pickup', fulfilment: { date: '2027-01-09', window: '9:00 – 17:00' }, customer: { type: 'person', name: 'Eva', email: 'eva@x.sk' }, lines: [{ id: 'v-1', slug: 'rizling', name: 'Rizling rýnsky', qty: 2, unit: 1106 }], totals: { bottles: 2, subtotal: 2212, discountRate: 0, discount: 0, shipping: 0, gross: 2212, net: 1798, vat: 414 }, picked: {}, cancel_reason: null, created_at: new Date().toISOString(), wineries: { slug: 'pomfy', short_name: 'Pomfy' } };
 const staff = MODE === 'staff';
+const roadOrder2 = { ...order, id: 'ord-3', number: 'PMF-00003', status: 'ready', fulfilment_type: 'courier', fulfilment: { type: 'courier', address: 'Mierová 5', city: 'Senec', phone: '0900 111 222' }, customer: { type: 'person', name: 'Peter Kováč' } };
 const roadOrder = { ...order, id: 'ord-2', number: 'PMF-00002', status: 'ready', fulfilment_type: 'delivery', org_id: 'o-1', fulfilment: { type: 'delivery', date: '2027-01-08', window: '8:00 – 11:00', address: 'Hlavná 5', city: 'Pezinok' }, customer: { type: 'company', companyName: 'Bistro Pod Lipou', ico: '12345678' } };
 const today = new Date();
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -48,7 +49,7 @@ const REST = {
   wines: () => wines,
   delivery_regions: () => [{ id: 'r-1', code: 'ba', name: 'Bratislava', days: [0, 1, 2, 3, 4, 5, 6], windows: ['8:00 – 11:00', '13:00 – 16:00'] }],
   pickup_hours: () => [0, 1, 2, 3, 4, 5, 6].map((d) => ({ weekday: d, opens: '09:00:00', closes: '17:00:00' })),
-  orders: () => (staff ? [order, roadOrder] : [order]),
+  orders: () => (staff ? [order, roadOrder, roadOrder2] : [order]),
   order_events: () => [{ status: 'new', note: '', at: order.created_at }],
   stock_moves: () => [{ kind: 'receipt', delta: 24, stock_after: 24, note: 'nová várka', at: order.created_at, wines: { name: 'Rizling rýnsky' } }],
 };
@@ -76,6 +77,11 @@ const RPC = {
 };
 globalThis.fetch = async (url, opts = {}) => {
   const u = new URL(url);
+  if (u.hostname === 'nominatim.openstreetmap.org') {
+    const text = u.searchParams.get('q') || '';
+    const pt = /Pezinok/.test(text) ? { lat: '48.289', lon: '17.266' } : /Senec/.test(text) ? { lat: '48.219', lon: '17.400' } : { lat: '48.311', lon: '17.287' };
+    return { ok: true, status: 200, json: async () => [pt] };
+  }
   const body = opts.body ? JSON.parse(opts.body) : undefined;
   calls.push({ method: opts.method || 'GET', path: u.pathname, query: u.search, body });
   let data;
@@ -177,6 +183,17 @@ if (MODE === 'staff') {
   expect('delivery filter lists road order and route button', html().includes('Bistro Pod Lipou') && html().includes('/rozvoz'));
   await go('#/admin/pomfy/rozvoz', 'delivery route');
   expect('route screen: ready order with address and plan button', html().includes('Pripravené na naloženie') && html().includes('Hlavná 5, Pezinok') && html().includes('data-plan'));
+  await click('[data-plan]', {});
+  await settle();
+  expect('route computed with 2 stops, maps links and depart', html().includes('Trasa · 2 zastávky') && html().includes('google.com/maps/dir') && html().includes('maps.apple.com') && html().includes('data-depart'));
+  const firstStop = html().indexOf('Bistro Pod Lipou') < html().indexOf('Peter Kováč') ? 'Bistro' : 'Peter';
+  await click('[data-move]', { move: '0', dir: '1' });
+  const moved = el('rresult').innerHTML;
+  expect('stop moved down manually', moved.includes('upravili ručne') && (firstStop === 'Bistro' ? moved.indexOf('Peter Kováč') < moved.indexOf('Bistro Pod Lipou') : moved.indexOf('Bistro Pod Lipou') < moved.indexOf('Peter Kováč')));
+  await click('[data-best]', {});
+  expect('best order restored', !el('rresult').innerHTML.includes('upravili ručne'));
+  await click('[data-depart]', {});
+  expect('depart advances ready orders', rpcCalls('advance_order').length >= 2);
   await go('#/admin/pomfy?filter=cancelled', 'inbox cancelled');
   await go('#/admin/pomfy/obj/ord-1', 'order detail');
   expect('ready disabled until picked', html().includes('data-next disabled'));

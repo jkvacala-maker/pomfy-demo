@@ -190,6 +190,31 @@ async function deliveryRoute(c) {
       } catch (err) { toast(err.message); go.disabled = false; }
       return;
     }
+    const mv = e.target.closest('[data-move]');
+    if (mv && plan.result) {
+      const r = plan.result;
+      const i = Number(mv.dataset.move);
+      const j = i + Number(mv.dataset.dir);
+      if (j < 0 || j >= r.stops.length) return;
+      if (!r.manual) { r.bestKm = r.km; r.best = [...r.stops]; }
+      [r.stops[i], r.stops[j]] = [r.stops[j], r.stops[i]];
+      r.manual = true;
+      remeasure(r);
+      const box = document.getElementById('rresult');
+      if (box) box.innerHTML = routeResult(c, r, plan);
+      box?.querySelector(`[data-move="${j}"][data-dir="${mv.dataset.dir}"]`)?.focus();
+      return;
+    }
+    if (e.target.closest('[data-best]') && plan.result?.best) {
+      const r = plan.result;
+      const done = new Set(r.stops.filter((x) => x.delivered).map((x) => x.ids.join(',')));
+      r.stops = r.best.map((x) => (done.has(x.ids.join(',')) ? { ...x, delivered: true } : x));
+      r.manual = false;
+      remeasure(r);
+      const box = document.getElementById('rresult');
+      if (box) box.innerHTML = routeResult(c, r, plan);
+      return;
+    }
     const done = e.target.closest('[data-delivered]');
     if (done) {
       done.disabled = true;
@@ -230,11 +255,22 @@ async function computeRoute(plan, orders, progress) {
     const names = s.orders.map(custName);
     return { place: place(s.address, s.city), names, ids: s.orders.map((o) => o.id), numbers: s.orders.map((o) => o.number),
       bottles: s.orders.reduce((n, o) => n + o.totals.bottles, 0), phone: s.orders.map((o) => o.customer.phone || o.fulfilment.phone).find(Boolean) || '',
-      shipped: s.orders.every((o) => o.status === 'shipped'), km, approx: Boolean(pt?.approx), missing: !pt };
+      shipped: s.orders.every((o) => o.status === 'shipped'), km, approx: Boolean(pt?.approx), missing: !pt, pt: pt || null };
   });
-  const back = plan.loop && found.length ? RT.haversine(prev, startPt) : 0;
-  const km = out.reduce((n, x) => n + (x.km || 0), 0) + back;
-  return { start: plan.start, loop: plan.loop, stops: out, km, back };
+  return remeasure({ start: plan.start, startPt, loop: plan.loop, stops: out, manual: false });
+}
+
+/** Prepočíta km medzi zastávkami v aktuálnom poradí (po ručnom presune). */
+function remeasure(r) {
+  let prev = r.startPt;
+  r.stops = r.stops.map((x) => {
+    const km = x.pt ? RT.haversine(prev, x.pt) : null;
+    if (x.pt) prev = x.pt;
+    return { ...x, km };
+  });
+  r.back = r.loop && r.stops.some((x) => x.pt) ? RT.haversine(prev, r.startPt) : 0;
+  r.km = r.stops.reduce((n, x) => n + (x.km || 0), 0) + r.back;
+  return r;
 }
 
 function routeResult(c, r, plan) {
@@ -245,6 +281,7 @@ function routeResult(c, r, plan) {
   const road = Math.round(r.km * 1.3);
   return `<h2>Trasa · ${r.stops.length} ${r.stops.length === 1 ? 'zastávka' : r.stops.length < 5 ? 'zastávky' : 'zastávok'}</h2>
     <p class="muted">Cca ${road} km po cestách (vzdušne ${Math.round(r.km)} km)${r.loop ? ', s návratom na štart' : ''}. Presnú trasu a čas dopočíta navigácia.</p>
+    ${r.manual ? `<div class="hint hint--gold rmanual"><span>Poradie ste upravili ručne${r.bestKm ? ` (+${Math.max(0, Math.round((r.km - r.bestKm) * 1.3))} km oproti najkratšej)` : ''}.</span><button class="link" type="button" data-best>Vrátiť najkratšie poradie</button></div>` : '<p class="muted">Poradie môžete zmeniť šípkami ↑ ↓, napríklad keď niekto potrebuje víno skôr.</p>'}
     <ol class="rstops">
       <li class="rstop rstop--home"><span class="rstop__n">🏠</span><span><strong>Štart</strong><small>${esc(r.start)}</small></span></li>
       ${r.stops.map((s, i) => `<li class="rstop ${s.delivered ? 'is-done' : ''}"><span class="rstop__n">${s.delivered ? '✓' : i + 1}</span>
@@ -256,7 +293,11 @@ function routeResult(c, r, plan) {
             <a href="${RT.appleStop(s.place)}" target="_blank" rel="noopener">Apple</a>
             ${s.phone ? `<a href="tel:${esc(s.phone.replace(/\s+/g, ''))}">📞 Volať</a>` : ''}
             ${s.shipped && !s.delivered ? `<button class="btn btn--sm" type="button" data-delivered="${esc(s.ids.join(','))}">Doručené</button>` : ''}
-          </span></span></li>`).join('')}
+          </span></span>
+        <span class="rstop__move">
+          <button type="button" data-move="${i}" data-dir="-1" aria-label="Posunúť vyššie" ${i === 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" data-move="${i}" data-dir="1" aria-label="Posunúť nižšie" ${i === r.stops.length - 1 ? 'disabled' : ''}>↓</button>
+        </span></li>`).join('')}
       ${r.loop ? `<li class="rstop rstop--home"><span class="rstop__n">🏠</span><span><strong>Návrat</strong><small>+${(r.back * 1.3).toFixed(1).replace('.', ',')} km</small></span></li>` : ''}
     </ol>
     <div class="rexport">

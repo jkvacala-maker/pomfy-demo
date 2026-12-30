@@ -134,3 +134,8 @@
 .rstop__acts a { color: var(--wine); font-weight: 600; text-decoration: none; }
 .rexport { display: grid; gap: 10px; margin-bottom: 14px; }
 .route-go { margin-top: 6px; }
+.rstop__body { flex: 1; min-width: 0; }
+.rstop__move { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.rstop__move button { width: 36px; height: 34px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--paper); color: var(--wine); font-size: 1rem; font-weight: 700; }
+.rstop__move button:disabled { opacity: .3; }
+.rmanual { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
