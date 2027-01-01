@@ -2,7 +2,7 @@
 import { createApi, parseAuthHash, authError } from './api.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import * as M from './model.js';
-import { esc, field, select, formData, toast, errorBox, STATUS_CLASS, ICON, TYPE, copyBox, copy, mailto } from './ui.js';
+import { esc, field, select, formData, toast, errorBox, STATUS_CLASS, ICON, TYPE, copyBox, copy, share, mailto } from './ui.js';
 import { renderStaff } from './staff.js';
 import * as D from './data.js';
 import { cartTotals, configurePricing, formatPrice } from '../shop.js';
@@ -197,7 +197,7 @@ async function home() {
       await D.saveProfile(api, S.user.id, d);
       await loadMe();
       toast('Uložené');
-      route();
+      refresh();
     } catch (err) { toast(err.message); }
   };
   view.onclick = async (e) => {
@@ -307,7 +307,7 @@ async function shopScreen(slug) {
     <div id="cartbar">${cartBar(slug, count, b.canOrder)}</div>`;
   view.onclick = async (e) => {
     const sw = e.target.closest('[data-as]');
-    if (sw) { mem.set(asKey(slug), sw.dataset.as); route(); return; }
+    if (sw) { mem.set(asKey(slug), sw.dataset.as); refresh(); return; }
     const inc = e.target.closest('[data-inc]');
     const dec = e.target.closest('[data-dec]');
     if (inc || dec) {
@@ -390,9 +390,9 @@ async function checkoutScreen(slug) {
     </form>`;
   view.onclick = (e) => {
     const f = e.target.closest('[data-fulfil]');
-    if (f) { ui.fulfil[key] = f.dataset.fulfil; route(); return; }
+    if (f) { ui.fulfil[key] = f.dataset.fulfil; refresh(); return; }
     const d = e.target.closest('[data-date]');
-    if (d) { ui.date[key] = d.dataset.date; route(); return; }
+    if (d) { ui.date[key] = d.dataset.date; refresh(); return; }
     const h = e.target.closest('[data-hour]');
     if (h) {
       ui.window[key] = h.dataset.hour;
@@ -476,7 +476,7 @@ async function orderScreen(id) {
     try {
       await api.rpc('cancel_order', { p_order: id, p_reason: 'zrušené zákazníkom' });
       toast('Objednávka zrušená');
-      route();
+      refresh();
     } catch (err) { toast(err.message); }
   };
 }
@@ -489,7 +489,7 @@ function firmsScreen(params) {
   view.innerHTML = `
     <h1>Firmy</h1>
     <p class="muted">Ak nakupujete pre reštauráciu, vinotéku alebo firmu, založte ju tu. Pri vinárstve potom zvolíte „Nakupujem pre firmu“.</p>
-    ${invite ? copyBox('Pozvánka pre kolegu', invite, '') : ''}
+    ${invite ? copyBox('Pozvánka pre kolegu', invite, '', `Pozývam ťa do našej firmy vo Vínnej platforme, odkaz otvor a prihlás sa:`) : ''}
     ${S.orgs.map((o) => `<article class="box"><strong>${esc(o.name)}</strong><small class="muted"> · IČO ${esc(o.ico)} · ${o.role === 'owner' ? 'owner' : 'člen'}</small>
       <p class="muted">${esc(o.address)}, ${esc(o.city)}</p>
       ${o.role === 'owner' ? `<form class="inv" data-org="${esc(o.id)}" novalidate><div class="two">${field(`e-${o.id}`, 'Pozvať kolegu (e-mail)', '', { type: 'email' })}<button class="btn btn--ghost" type="submit">Pozvať</button></div></form>` : ''}
@@ -630,7 +630,7 @@ async function platformScreen(params) {
   const all = await api.select('wineries', { select: 'id,slug,name,visibility', order: 'name' });
   view.innerHTML = `
     <h1>Správa platformy</h1>
-    ${link ? copyBox('Pozvánka pre ownera vinárstva', link, mailto(params.get('email') || '', 'Pozvánka do Vínnej platformy', `Dobrý deň,\n\nposielame pozvánku na správu vinárstva: ${link}\n\nOdkaz otvorte a prihláste sa týmto e-mailom.`)) : ''}
+    ${link ? copyBox('Pozvánka pre ownera vinárstva', link, mailto(params.get('email') || '', 'Pozvánka do Vínnej platformy', `Dobrý deň,\n\nposielame pozvánku na správu vinárstva: ${link}\n\nOdkaz otvorte a prihláste sa týmto e-mailom.`), 'Pozvánka na správu vinárstva vo Vínnej platforme:') : ''}
     <h2>Vinárstva</h2>
     ${all.map((x) => `<form class="box owinv" data-winery="${esc(x.id)}" novalidate><strong>${esc(x.name)}</strong><small class="muted"> · ${esc(x.slug)}</small>
       <div class="two">${field(`o-${x.id}`, 'Pozvať ownera (e-mail)', '', { type: 'email' })}<button class="btn btn--ghost" type="submit">Pozvánka</button></div></form>`).join('')}
@@ -670,11 +670,16 @@ function parseHash() {
 }
 
 let routing = 0;
-export async function route() {
+/** Prekreslí obrazovku po akcii bez skoku na začiatok stránky. */
+export const refresh = () => route({ keepScroll: true });
+export async function route(opts) {
   const ticket = ++routing;
+  const keepScroll = Boolean(opts?.keepScroll);
+  const y = window.scrollY || 0;
   const { parts, params } = parseHash();
   const [page, a, b] = parts;
   view.onclick = null;
+  view.onchange = null;
   document.getElementById('toast')?.classList.remove('is-on');
   if (!S.loaded) {
     try { await loadMe(); } catch (err) { view.innerHTML = errorBox(err); return; }
@@ -692,14 +697,15 @@ export async function route() {
     else if (page === 'pozvanka') await inviteScreen(a);
     else if (page === 'pridat') joinScreen(a, b);
     else if (page === 'platforma') await platformScreen(params);
-    else if (page === 'admin') await renderStaff({ api, S, view, BASE, go, route, tabs, brand, loadMe, timeline }, parts.slice(1), params);
+    else if (page === 'admin') await renderStaff({ api, S, view, BASE, go, route, refresh, tabs, brand, loadMe, timeline }, parts.slice(1), params);
     else await home();
   } catch (err) {
     if (ticket === routing) view.innerHTML = `${errorBox(err)}<a class="btn btn--ghost btn--block" href="#/">Domov</a>`;
   }
   if (ticket === routing) {
     view.querySelectorAll?.('[data-copy]').forEach((el) => { el.onclick = () => copy(el.dataset.copy); });
-    window.scrollTo?.(0, 0);
+    view.querySelectorAll?.('[data-share]').forEach((el) => { el.onclick = () => share(el.dataset.share, el.dataset.text || ''); });
+    window.scrollTo?.(0, keepScroll ? y : 0);
   }
 }
 
@@ -721,5 +727,5 @@ if (fromMail) {
 window.addEventListener('hashchange', route);
 // Objednávky a stavy sa menia u iných ľudí: pri návrate do appky obnoviť obrazovku.
 const LIVE = [/^#\/objednavky/, /^#\/o\//, /^#\/admin\/[^/?]+(\?.*)?$/, /^#\/admin\/[^/]+\/obj\//];
-window.addEventListener('focus', () => { if (LIVE.some((re) => re.test(location.hash))) route(); });
+window.addEventListener('focus', () => { if (LIVE.some((re) => re.test(location.hash))) refresh(); });
 route();

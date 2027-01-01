@@ -31,11 +31,29 @@ export const errorBox = (e) => `<div class="notice notice--static notice--err">�
 /** Odkaz, ktorý otvorí e-mail s pozvánkou (aplikácia nič neposiela sama). */
 export const mailto = (email, subject, body) => `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
-export function copyBox(label, url, mail) {
+/**
+ * Odkaz na zdieľanie z telefónu: systémové „Zdieľať“ (WhatsApp, SMS, Bluetooth, AirDrop, Nearby Share…),
+ * priamo WhatsApp a SMS, e-mail a kopírovanie. `text` je sprievodná správa pred odkazom.
+ */
+export function copyBox(label, url, mail = '', text = '') {
+  const msg = text ? `${text} ${url}` : url;
   return `<div class="box sharebox"><strong>${esc(label)}</strong>
     <input readonly value="${esc(url)}" onclick="this.select()">
-    <div class="two"><button class="btn btn--ghost" type="button" data-copy="${esc(url)}">Kopírovať odkaz</button>
-    ${mail ? `<a class="btn" href="${esc(mail)}">Poslať e-mailom</a>` : ''}</div></div>`;
+    <button class="btn btn--block" type="button" data-share="${esc(url)}" data-text="${esc(text)}">📤 Zdieľať…</button>
+    <div class="sharebox__row">
+      <a class="btn btn--ghost btn--sm" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a>
+      <a class="btn btn--ghost btn--sm" href="sms:?&body=${encodeURIComponent(msg)}">SMS</a>
+      ${mail ? `<a class="btn btn--ghost btn--sm" href="${esc(mail)}">E-mail</a>` : ''}
+      <button class="btn btn--ghost btn--sm" type="button" data-copy="${esc(url)}">Kopírovať</button>
+    </div></div>`;
+}
+
+/** Systémové zdieľanie telefónu; kde nie je (počítač), skopíruje odkaz. */
+export async function share(url, text = '') {
+  if (navigator.share) {
+    try { await navigator.share({ text: text || undefined, url }); return; } catch (e) { if (e?.name === 'AbortError') return; }
+  }
+  await copy(url);
 }
 
 export async function copy(text) {

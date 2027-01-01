@@ -147,3 +147,52 @@
 .daypick span { display: grid; place-items: center; width: 42px; height: 38px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--paper); font-size: .88rem; font-weight: 600; color: var(--muted); }
 .daypick input:checked + span { background: var(--wine); border-color: var(--wine); color: #fff; }
 .daypick input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* Polia vedľa seba: vstupy zarovnané na rovnakú výšku aj pri dlhšom popise */
+.two { align-items: end; }
+
+/* Zdieľanie odkazov z telefónu */
+.sharebox .btn--block { margin: 4px 0 0; }
+.sharebox__row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.sharebox__row .btn { flex: 1 1 auto; }
+.small { font-size: .78rem; }
+.hint-region { background: var(--paper); border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px; }
+
+/* Nastavenia v kartách */
+.stabs { display: flex; gap: 4px; padding: 4px; margin: 6px 0 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
+.stab { flex: 1; text-align: center; padding: 9px 6px; border-radius: 10px; font-size: .82rem; font-weight: 600; color: var(--muted); text-decoration: none; line-height: 1.2; }
+.stab.is-on { background: var(--wine); color: #fff; }
+
+/* Import z Excelu */
+.filebtn { position: relative; overflow: hidden; cursor: pointer; }
+.filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.imp p { margin: 0 0 10px; }
+.imp__sum { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin: 14px 0 6px; }
+.imp__err { margin: 6px 0 10px; padding-left: 18px; font-size: .8rem; color: var(--err); }
+.req { color: var(--wine); font-size: .7rem; font-weight: 600; }
+
+/* Tabuľky prehľadu a importu */
+.rtab { width: 100%; border-collapse: collapse; font-size: .82rem; margin: 6px 0 14px; background: var(--paper); border-radius: 12px; overflow: hidden; }
+.rtab th, .rtab td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.rtab th { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+.rtab td:nth-child(n+3):not(.spec td) { text-align: right; font-variant-numeric: tabular-nums; }
+.rtab .is-key { font-weight: 700; color: var(--wine); }
+.rtab.spec td { text-align: left; }
+.rtab code { font-size: .8rem; }
+.kpis--3 { grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); }
+h3 { font-size: 1rem; margin: 16px 0 4px; }
+.report-only { display: none; }
+
+/* Export do PDF (tlač prehliadača → Uložiť ako PDF) */
+@media print {
+  @page { margin: 14mm; }
+  body { background: #fff !important; padding: 0 !important; }
+  .top, .tabs, .toast, .cartfab, .no-print, .back { display: none !important; }
+  main { padding: 0 !important; max-width: none !important; }
+  .report-only { display: block; color: #555; font-size: .8rem; }
+  .ahero { background: none !important; color: #000 !important; padding: 0 !important; box-shadow: none !important; }
+  .ahero h1, .ahero .eyebrow { color: #000 !important; }
+  .kpi, .rtab, .drow { break-inside: avoid; }
+  h2, h3 { break-after: avoid; }
+  .dbar { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

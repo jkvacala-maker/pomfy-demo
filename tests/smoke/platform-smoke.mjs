@@ -67,6 +67,9 @@ const RPC = {
     { link_id: 'l-3', kind: 'person', user_id: 'u-9', org_id: null, name: 'Peter Kováč', email: 'p@k.sk', ico: '', city: '', status: 'approved', discount_rate: 0.1, region_id: null, orders: 3, bottles: 14, gross: 15400, last_order: order.created_at, created_at: order.created_at },
   ],
   sales_daily: () => Array.from({ length: 30 }, (_, i) => ({ day: iso(new Date(today.getTime() - i * 864e5)), orders: i % 3, bottles: (i % 3) * 6, gross: (i % 3) * 6636 })),
+  sales_report: (a) => ({ from: a.p_from, to: a.p_to,
+    days: [{ day: a.p_to, orders: 3, bottles: 14, gross: 15400, p_orders: 2, p_gross: 5400, c_orders: 1, c_gross: 10000 }, { day: a.p_from, orders: 0, bottles: 0, gross: 0, p_orders: 0, p_gross: 0, c_orders: 0, c_gross: 0 }],
+    wines: [{ month: a.p_to.slice(0, 7), seg: 'p', wine: 'v-1', name: 'Rizling rýnsky', bottles: 4, revenue: 4424 }, { month: a.p_to.slice(0, 7), seg: 'c', wine: 'v-2', name: 'Frankovka', bottles: 10, revenue: 9000 }] }),
   winery_team: () => [{ user_id: UID, email: 'eva@x.sk', name: 'Eva', role: 'owner', is_me: true }, { user_id: 'u-5', email: 'jan@x.sk', name: '', role: 'staff', is_me: false }],
   winery_join_code: () => 'VINO24',
   toggle_picked: () => ({ ...order, status: 'preparing' }),
@@ -214,24 +217,50 @@ if (MODE === 'staff') {
   await click('[data-link]', { link: 'l-3', rate: '0.5' });
   const patches = calls.filter((c) => c.method === 'PATCH' && c.path === '/rest/v1/customer_links').map((c) => c.body);
   expect('approve, standard and 50 %', JSON.stringify(patches) === JSON.stringify([{ status: 'approved' }, { discount_rate: null }, { discount_rate: 0.5 }]));
+  expect('region explained', html().includes('vlastným autom'));
   await submit('inv', { email: 'novy@zakaznik.sk' });
   expect('customer invitation', rpcCalls('create_invitation')[0]?.body.p_kind === 'customer');
   expect('invite link shown', html().includes('#/pozvanka/tok123'));
+  expect('invite can be shared to phone', html().includes('data-share=') && html().includes('https://wa.me/?text=') && html().includes('sms:?&amp;body=') || html().includes('sms:?&body='));
+  await submit('inv', { email: '' });
+  expect('customer invitation without e-mail', rpcCalls('create_invitation').at(-1)?.body.p_email === '');
   await go('#/admin/pomfy/prehlad', 'overview');
-  expect('overview', html().includes('objednávok dnes') && html().includes('Posledných 30 dní'));
+  expect('overview: periods, segments, top wines, pdf', html().includes('Aktuálny mesiac') && html().includes('Súkromné osoby') && html().includes('Najpredávanejšie vína') && html().includes('Frankovka') && html().includes('data-pdf'));
+  expect('overview asks last 30 days', rpcCalls('sales_report').at(-1)?.body.p_from < rpcCalls('sales_report').at(-1)?.body.p_to);
+  await go('#/admin/pomfy/prehlad?obdobie=rok&segment=p', 'overview year private');
+  expect('year from 1 January', rpcCalls('sales_report').at(-1)?.body.p_from.endsWith('-01-01') && html().includes('class="chip is-on" href="#/admin/pomfy/prehlad?obdobie=rok&amp;segment=p"') || html().includes('obdobie=rok&segment=p'));
   await go('#/admin/pomfy/nastavenia', 'settings');
-  expect('settings: pickup hours and regions editor', html().includes('Osobný odber') && html().includes('Rozvoz po regiónoch') && html().includes('data-delregion="r-1"') && html().includes('8:00 – 11:00, 13:00 – 16:00'));
-  expect('settings show team, shop link, code and wines', html().includes('jan@x.sk') && html().includes('#/v/pomfy') && html().includes('value="VINO24"') && html().includes('Pridať víno'));
-  await submit('ws', { name: 'Vinárstvo Martin Pomfy', short_name: 'Pomfy', visibility: 'code', join_code: ' vino25 ', company_discount: '0.1', shipping: '4,90', free_from: '70', cutoff_hour: '14', order_prefix: 'pmf', color_main: '#4a1626', color_accent: '#b08d57' });
+  expect('settings tabs', html().includes('Vinárstvo a tím') && html().includes('karta=rozvoz') && html().includes('karta=sklad'));
+  expect('settings show team, shop link and code', html().includes('jan@x.sk') && html().includes('#/v/pomfy') && html().includes('value="VINO24"'));
+  await submit('ws', { name: 'Vinárstvo Martin Pomfy', short_name: 'Pomfy', visibility: 'code', join_code: ' vino25 ', company_discount: '0.1', order_prefix: 'pmf', color_main: '#4a1626', color_accent: '#b08d57' });
   const wp = calls.filter((c) => c.method === 'PATCH' && c.path === '/rest/v1/wineries').at(-1)?.body;
-  expect('winery settings saved in cents and upper-case', wp && wp.shipping === 490 && wp.free_from === 7000 && wp.join_code === 'VINO25' && wp.order_prefix === 'PMF' && wp.company_discount === 0.1);
-  await submit('nwine', { name: 'Veltlínske zelené 2026', category: 'biele', price: '8,90', summary: '', image: '' });
-  const nw = calls.filter((c) => c.method === 'POST' && c.path === '/rest/v1/wines').at(-1)?.body;
-  expect('new wine', nw && nw.price === 890 && /^veltlinske-zelene-2026-/.test(nw.slug));
+  expect('winery settings saved upper-case', wp && wp.join_code === 'VINO25' && wp.order_prefix === 'PMF' && wp.company_discount === 0.1 && !('shipping' in wp));
   await submit('tinv', { email: 'jan@x.sk', role: 'staff' });
   expect('team invitation', rpcCalls('create_invitation').at(-1)?.body.p_kind === 'winery_admin');
   await click('[data-remove]', { remove: 'u-5' });
   expect('remove member', calls.some((c) => c.method === 'DELETE' && c.path === '/rest/v1/winery_members'));
+  await go('#/admin/pomfy/nastavenia?karta=rozvoz', 'settings delivery');
+  expect('settings: pickup hours and regions editor', html().includes('Osobný odber') && html().includes('Rozvoz po regiónoch') && html().includes('data-delregion="r-1"') && html().includes('8:00 – 11:00, 13:00 – 16:00'));
+  await submit('dl', { shipping: '4,90', free_from: '70', cutoff_hour: '14' });
+  const dp = calls.filter((c) => c.method === 'PATCH' && c.path === '/rest/v1/wineries').at(-1)?.body;
+  expect('delivery saved in cents', dp && dp.shipping === 490 && dp.free_from === 7000 && dp.cutoff_hour === 14);
+  await go('#/admin/pomfy/nastavenia?karta=sklad', 'settings wines');
+  expect('wines tab: edit, add, import spec', html().includes('Pridať víno') && html().includes('Import z Excelu') && html().includes('<code>nazov</code>') && html().includes('data-template'));
+  await submit('nwine', { name: 'Veltlínske zelené 2026', category: 'biele', price: '8,90', summary: '', image: '' });
+  const nw = calls.filter((c) => c.method === 'POST' && c.path === '/rest/v1/wines').at(-1)?.body;
+  expect('new wine', nw && nw.price === 890 && /^veltlinske-zelene-2026-/.test(nw.slug));
+  const csv = new TextEncoder().encode('Názov;Farba;Cena;Sklad\r\nRizling rýnsky;biele;11,90;30\r\nMuškát žltý;biele;9,50;\r\nBez ceny;biele;;\r\n');
+  const fileInput = { files: [{ name: 'vina.csv', arrayBuffer: async () => csv.buffer }], value: 'x' };
+  await view.onchange({ target: { closest: (sel) => (sel === '[data-file]' ? fileInput : null) } });
+  await settle();
+  const prev = el('imp-preview').innerHTML;
+  expect('import preview', prev.includes('1 nových · 1 na úpravu') && prev.includes('chýba') === false && prev.includes('nemá platnú cenu') && prev.includes('data-imp-go'));
+  const before = calls.length;
+  await click('[data-imp-go]', {});
+  const after = calls.slice(before);
+  expect('import updates existing, adds new and counts stock', after.some((c) => c.method === 'PATCH' && c.path === '/rest/v1/wines' && c.body.price === 1190)
+    && after.some((c) => c.method === 'POST' && c.path === '/rest/v1/wines' && c.body.name === 'Muškát žltý' && c.body.price === 950)
+    && after.some((c) => c.path === '/rest/v1/rpc/record_stock' && c.body.p_kind === 'count' && c.body.p_qty === 30 && c.body.p_wine === 'v-1'));
   await go('#/platforma', 'platform');
   await submit('nw', { name: 'Vinárstvo Nová Hora', short: 'Nová Hora', prefix: 'NH', slug: 'nova-hora', email: 'owner@nh.sk' });
   expect('create winery', rpcCalls('create_winery')[0]?.body.p_slug === 'nova-hora');

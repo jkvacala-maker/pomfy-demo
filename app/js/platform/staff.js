@@ -4,8 +4,10 @@ import * as D from './data.js';
 import { esc, field, select, formData, toast, STATUS_CLASS, ICON, TYPE, copyBox, mailto } from './ui.js';
 import { formatPrice } from '../shop.js';
 import { formatDay, isoDate } from '../delivery.js';
-import { isOpen, nextAction, notificationFor, statusLabel, sumDays } from '../orders.js';
+import { isOpen, nextAction, notificationFor, statusLabel } from '../orders.js';
 import * as RT from './route.js';
+import * as R from './report.js';
+import * as SH from './sheet.js';
 
 const ROAD = ['delivery', 'courier'];
 const onRoad = (o) => ROAD.includes(o.fulfilment.type) && ['ready', 'shipped'].includes(o.status);
@@ -45,7 +47,7 @@ export async function renderStaff(ctx, parts, params) {
   if (page === 'rozvoz') return deliveryRoute(c);
   if (page === 'sklad') return stock(c);
   if (page === 'odberatelia') return customers(c, params);
-  if (page === 'prehlad') return overview(c);
+  if (page === 'prehlad') return overview(c, params);
   if (page === 'nastavenia') return settings(c, params);
   return inbox(c, params);
 }
@@ -113,8 +115,8 @@ async function orderDetail(c, id) {
     const p = e.target.closest('[data-pick]');
     const n = e.target.closest('[data-next]');
     try {
-      if (p) { await c.api.rpc('toggle_picked', { p_order: o.id, p_line: p.dataset.pick }); c.route(); }
-      if (n) { const r = await c.api.rpc('advance_order', { p_order: o.id }); toast(label(M.orderView(r))); c.route(); }
+      if (p) { await c.api.rpc('toggle_picked', { p_order: o.id, p_line: p.dataset.pick }); c.refresh(); }
+      if (n) { const r = await c.api.rpc('advance_order', { p_order: o.id }); toast(label(M.orderView(r))); c.refresh(); }
     } catch (err) { toast(err.message); }
   };
   const cancel = document.getElementById('cancel');
@@ -122,7 +124,7 @@ async function orderDetail(c, id) {
     e.preventDefault();
     const reason = String(formData(e.target).reason || '').trim();
     if (!reason) { toast('Napíšte dôvod pre zákazníka'); return; }
-    try { await c.api.rpc('cancel_order', { p_order: o.id, p_reason: reason }); toast('Objednávka zrušená'); c.route(); } catch (err) { toast(err.message); }
+    try { await c.api.rpc('cancel_order', { p_order: o.id, p_reason: reason }); toast('Objednávka zrušená'); c.refresh(); } catch (err) { toast(err.message); }
   };
 }
 
@@ -163,8 +165,8 @@ async function deliveryRoute(c) {
 
   c.view.onchange = (e) => {
     const s = e.target.closest('[data-sel]');
-    if (s) { if (s.checked) plan.sel.add(s.dataset.sel); else plan.sel.delete(s.dataset.sel); plan.result = null; c.route(); return; }
-    if (e.target.closest('[data-loop]')) { plan.loop = e.target.checked; plan.result = null; c.route(); return; }
+    if (s) { if (s.checked) plan.sel.add(s.dataset.sel); else plan.sel.delete(s.dataset.sel); plan.result = null; c.refresh(); return; }
+    if (e.target.closest('[data-loop]')) { plan.loop = e.target.checked; plan.result = null; c.refresh(); return; }
     if (e.target.name === 'start') { plan.start = String(e.target.value || '').trim(); plan.result = null; }
   };
   c.view.onclick = async (e) => {
@@ -174,7 +176,7 @@ async function deliveryRoute(c) {
       const box = document.getElementById('rresult');
       try {
         plan.result = await computeRoute(plan, chosen, (msg) => { if (box) box.innerHTML = `<div class="hint hint--gold">${esc(msg)}</div>`; });
-        c.route();
+        c.refresh();
       } catch (err) { toast(err.message); if (box) box.innerHTML = ''; }
       return;
     }
@@ -186,7 +188,7 @@ async function deliveryRoute(c) {
         for (const id of ids) await c.api.rpc('advance_order', { p_order: id });
         if (plan.result) plan.result.stops = plan.result.stops.map((x) => (x.ids.some((id) => ids.includes(id)) ? { ...x, shipped: true } : x));
         toast(`${ids.length} ${ids.length === 1 ? 'objednávka je' : 'objednávky sú'} na ceste`);
-        c.route();
+        c.refresh();
       } catch (err) { toast(err.message); go.disabled = false; }
       return;
     }
@@ -222,7 +224,7 @@ async function deliveryRoute(c) {
         for (const id of done.dataset.delivered.split(',')) await c.api.rpc('advance_order', { p_order: id });
         toast('Doručené');
         if (plan.result) plan.result.stops = plan.result.stops.map((s) => (s.ids.join(',') === done.dataset.delivered ? { ...s, delivered: true } : s));
-        c.route();
+        c.refresh();
       } catch (err) { toast(err.message); done.disabled = false; }
     }
   };
@@ -349,7 +351,7 @@ async function stock(c) {
       try {
         const now = await c.api.rpc('record_stock', { p_wine: e.target.dataset.wine, p_kind: d.kind, p_qty: qty, p_note: d.note || '' });
         toast(`Nový stav: ${now} fl.`);
-        c.route();
+        c.refresh();
       } catch (err) { toast(err.message); }
     };
   }
@@ -357,8 +359,8 @@ async function stock(c) {
     const u = e.target.closest('[data-untrack]');
     const a = e.target.closest('[data-avail]');
     try {
-      if (u) { await c.api.rpc('untrack_stock', { p_wine: u.dataset.untrack }); toast('Sklad sa pri víne nesleduje'); c.route(); }
-      if (a) { await c.api.update('wines', { id: `eq.${a.dataset.avail}` }, { in_stock: a.dataset.on === '1' }); c.route(); }
+      if (u) { await c.api.rpc('untrack_stock', { p_wine: u.dataset.untrack }); toast('Sklad sa pri víne nesleduje'); c.refresh(); }
+      if (a) { await c.api.update('wines', { id: `eq.${a.dataset.avail}` }, { in_stock: a.dataset.on === '1' }); c.refresh(); }
     } catch (err) { toast(err.message); }
   };
 }
@@ -371,7 +373,8 @@ async function customers(c, params) {
   c.view.innerHTML = `
     ${hero(c, 'Odberatelia')}
     <p class="muted">Štandard je ${M.pct(std)} pre firmy a 0 % pre osoby. Zvolená zľava platí na celú objednávku.</p>
-    ${invite ? copyBox('Pozvánka pre zákazníka', invite, mailto(params.get('email') || '', `Pozvánka: ${c.w.name}`, `Dobrý deň,\n\npozývame vás nakupovať u nás: ${invite}\n\nOdkaz otvorte a prihláste sa týmto e-mailom.\n\n${c.w.name}`)) : ''}
+    ${invite ? copyBox('Pozvánka pre zákazníka', invite, mailto(params.get('email') || '', `Pozvánka: ${c.w.name}`, `Dobrý deň,\n\npozývame vás nakupovať u nás: ${invite}\n\nOdkaz otvorte a prihláste sa.\n\n${c.w.name}`), `Pozývame vás nakupovať víno u nás (${c.w.name}). Odkaz otvorte a prihláste sa:`) : ''}
+    ${regions.length ? '<p class="muted hint-region">📍 <b>Rozvoz</b> = región, do ktorého firme vozíte víno vlastným autom. Podľa regiónu si firma pri objednávke vyberie deň a časové okno rozvozu. Bez regiónu má firma len osobný odber. Regióny nastavíte v Nastaveniach → Odber a rozvoz.</p>' : ''}
     ${list.length ? list.map((x) => {
       const company = x.kind === 'company';
       const custom = x.discount_rate !== null;
@@ -384,16 +387,17 @@ async function customers(c, params) {
           ${x.status !== 'approved' ? `<button class="chip" data-link="${x.link_id}" data-status="approved">✓ Schváliť</button>` : ''}
           ${x.status !== 'blocked' ? `<button class="chip" data-link="${x.link_id}" data-status="blocked">Zablokovať</button>` : ''}
         </div>
-        <div class="cust__chips">
+        ${c.owner ? `<div class="cust__chips"><span class="muted">Zľava:</span>
           <button class="chip ${!custom ? 'is-on' : ''}" data-link="${x.link_id}" data-rate="std">Štandard ${M.pct(company ? std : 0)}</button>
           ${M.DISCOUNTS.filter((r) => r !== (company ? std : 0) || (custom && Number(x.discount_rate) === r)).map((r) => `<button class="chip ${custom && Number(x.discount_rate) === r ? 'is-on' : ''}" data-link="${x.link_id}" data-rate="${r}">${M.pct(r)}</button>`).join('')}
-        </div>
+        </div>` : `<p class="muted">Zľava ${M.pct(custom ? x.discount_rate : company ? std : 0)}${custom ? '' : ' (štandard)'} · mení owner</p>`}
         ${company && regions.length ? `<div class="cust__chips"><span class="muted">Rozvoz:</span>${regions.map((r) => `<button class="chip ${x.region_id === r.id ? 'is-on' : ''}" data-link="${x.link_id}" data-region="${r.id}">${esc(r.name)}</button>`).join('')}</div>` : ''}
       </article>`;
     }).join('') : '<div class="empty"><span>👥</span>Zatiaľ žiadni odberatelia. Pozvite ich nižšie alebo im pošlite odkaz z Nastavení.</div>'}
     <form id="inv" class="box" novalidate><strong>Pozvať zákazníka</strong>
-      <p class="muted">Pozvaný sa po prihlásení rovno pridá ako schválený odberateľ.</p>
-      ${field('email', 'E-mail', '', { type: 'email' })}<button class="btn btn--block" type="submit">Vytvoriť pozvánku</button></form>`;
+      <p class="muted">Pozvaný sa po prihlásení rovno pridá ako schválený odberateľ. Odkaz pošlete cez WhatsApp, SMS, Bluetooth či e-mail.</p>
+      ${field('email', 'E-mail (nepovinné)', '', { type: 'email' })}
+      <p class="muted small">S e-mailom pozvánku použije len tento človek. Bez e-mailu ju použije ktokoľvek s odkazom, ale iba raz.</p><button class="btn btn--block" type="submit">Vytvoriť pozvánku</button></form>`;
   c.view.onclick = async (e) => {
     const b = e.target.closest('[data-link]');
     if (!b) return;
@@ -401,7 +405,7 @@ async function customers(c, params) {
     try {
       await c.api.update('customer_links', { id: `eq.${b.dataset.link}` }, patch);
       toast(b.dataset.status === 'approved' ? 'Schválené' : b.dataset.status === 'blocked' ? 'Zablokované' : b.dataset.region ? 'Región uložený' : 'Zľava uložená');
-      c.route();
+      c.refresh();
     } catch (err) { toast(err.message); }
   };
   document.getElementById('inv').onsubmit = async (e) => {
@@ -415,29 +419,48 @@ async function customers(c, params) {
 }
 
 // Prehľad predaja -----------------------------------------------------------------------------------------
-async function overview(c) {
-  const month = M.salesRows(await D.sales(c.api, c.w.id, 30));
-  const rows = month.slice(0, 14);
-  const [today, yesterday] = month;
-  const week = sumDays(month.slice(0, 7));
-  const all = sumDays(month);
-  const max = Math.max(1, ...rows.map((r) => r.gross));
-  const avg = (p) => (p.orders ? formatPrice(Math.round(p.gross / p.orders)) : '–');
-  const trend = today?.gross && yesterday?.gross ? Math.round(((today.gross - yesterday.gross) / yesterday.gross) * 100) : null;
-  const kpi = (t, p) => `<div class="kpi"><small>${t}</small><strong>${formatPrice(p.gross)}</strong><span>${p.orders} obj. · ${p.bottles} fl. · Ø ${avg(p)}</span></div>`;
+async function overview(c, params) {
+  const period = R.periodRange(params.get('obdobie') || '30d');
+  const seg = params.get('segment') || 'all';
+  const raw = await D.salesReport(c.api, c.w.id, period.from, period.to);
+  const v = R.reportView(raw, seg);
+  const t = v.totals;
+  const link = (o) => { const q = new URLSearchParams({ obdobie: period.key, segment: v.segment, ...o }); return `${c.base}/prehlad?${q}`; };
+  const max = Math.max(1, ...v.series.map((r) => r.gross));
+  const share = (x) => (t.all.gross ? Math.round((x / t.all.gross) * 100) : 0);
+  const kpi = (title, k, extra) => `<div class="kpi"><small>${title}</small><strong>${formatPrice(k.gross)}</strong><span>${k.orders} obj. · Ø ${k.orders ? formatPrice(k.avg) : '–'}${extra || ''}</span></div>`;
+  const when = (key) => (v.byMonth ? R.monthLabel(key) : formatDay(key));
+  const segName = R.SEGMENTS.find((x) => x[0] === v.segment)[1];
+  const wineTable = (list) => (list.length ? `<table class="rtab"><thead><tr><th>#</th><th>Víno</th><th>Spolu</th><th>Osoby</th><th>Firmy</th></tr></thead><tbody>
+      ${list.map((w, i) => `<tr><td>${i + 1}</td><td>${esc(w.name)}</td><td class="${v.segment === 'all' ? 'is-key' : ''}">${w.all}</td><td class="${v.segment === 'p' ? 'is-key' : ''}">${w.p}</td><td class="${v.segment === 'c' ? 'is-key' : ''}">${w.c}</td></tr>`).join('')}
+    </tbody></table>` : '<p class="muted">Žiadny predaj.</p>');
   c.view.innerHTML = `
     <section class="ahero">${hero(c, 'Prehľad')}
-      <div class="astats astats--3">
-        <div><strong>${today?.orders ?? 0}</strong><small>objednávok dnes</small></div>
-        <div><strong>${today?.bottles ?? 0}</strong><small>fliaš dnes</small></div>
-        <div><strong>${euros(today?.gross)}</strong><small>€ dnes${trend === null ? '' : ` · ${trend >= 0 ? '+' : ''}${trend} % vs. včera`}</small></div>
-      </div></section>
-    <div class="kpis">${kpi('Posledných 7 dní', week)}${kpi('Posledných 30 dní', all)}</div>
-    <h2>Po dňoch</h2>
-    <div class="days14"><div class="drow drow--head"><span>Deň</span><span>Obj.</span><span>Fľaše</span><span>Suma</span></div>
-      ${rows.map((r, i) => `<div class="drow ${r.orders ? '' : 'is-zero'}"><span class="cap">${i === 0 ? 'Dnes' : i === 1 ? 'Včera' : formatDay(r.date)}</span><span>${r.orders}</span><span>${r.bottles}</span>
+      <p class="report-only">${esc(c.w.name)} · ${esc(period.label)} (${formatDay(period.from)} – ${formatDay(period.to)}) · vytvorené ${new Date().toLocaleDateString('sk-SK')}</p></section>
+    <div class="chips no-print">${R.PERIODS.map(([k, l]) => `<a class="chip ${k === period.key ? 'is-on' : ''}" href="${link({ obdobie: k })}">${l}</a>`).join('')}</div>
+    <p class="muted">${esc(period.label)}: ${formatDay(period.from)} – ${formatDay(period.to)}</p>
+    <div class="kpis kpis--3">${kpi('Spolu', t.all, ` · ${t.all.bottles} fl.`)}${kpi('Súkromné osoby', t.p, ` · ${share(t.p.gross)} %`)}${kpi('Firmy', t.c, ` · ${share(t.c.gross)} %`)}</div>
+    <h2>${v.byMonth ? 'Po mesiacoch' : 'Po dňoch'}</h2>
+    <div class="days14"><div class="drow drow--head"><span>${v.byMonth ? 'Mesiac' : 'Deň'}</span><span>Obj.</span><span>Fľaše</span><span>Suma</span></div>
+      ${v.series.map((r) => `<div class="drow ${r.orders ? '' : 'is-zero'}"><span class="cap">${when(r.key)}</span><span>${r.orders}</span><span>${r.bottles}</span>
         <span><b>${r.orders ? formatPrice(r.gross) : '–'}</b><i class="dbar" style="width:${Math.round((r.gross / max) * 100)}%"></i></span></div>`).join('')}</div>
-    <p class="demo-note">Podľa dňa objednania, s DPH, po zľavách, vrátane dopravy. Zrušené objednávky sa nerátajú.</p>`;
+    <h2>Najpredávanejšie vína</h2>
+    <div class="chips no-print">${R.SEGMENTS.map(([k, l]) => `<a class="chip ${k === v.segment ? 'is-on' : ''}" href="${link({ segment: k })}">${l}</a>`).join('')}</div>
+    <p class="muted">Poradie podľa fliaš: ${esc(segName.toLowerCase())}. Osoby = objednávky bez firmy, firmy = objednávky na IČO.</p>
+    ${v.months.length > 1 ? `<h3>Celé obdobie</h3>${wineTable(v.overall)}` : ''}
+    ${v.months.map((m) => `<h3 class="cap">${esc(m.label)}</h3>${wineTable(m.wines)}`).join('') || '<p class="muted">V tomto období zatiaľ žiadny predaj.</p>'}
+    <button class="btn btn--block no-print" type="button" data-pdf>📄 Exportovať do PDF</button>
+    <p class="demo-note">Podľa dňa objednania, s DPH, po zľavách. Sumy objednávok vrátane dopravy, tržby vín bez dopravy. Zrušené objednávky sa nerátajú.</p>`;
+  c.view.onclick = (e) => {
+    if (!e.target.closest('[data-pdf]')) return;
+    const title = document.title;
+    document.title = `Prehľad ${c.w.short_name} ${period.from} – ${period.to}`;
+    document.body.classList.add('is-report');
+    const done = () => { document.body.classList.remove('is-report'); document.title = title; window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    window.print();
+    setTimeout(done, 1000);
+  };
 }
 
 // Nastavenia: vinárstvo, vína, tím ---------------------------------------------------------------------------
@@ -455,18 +478,33 @@ function regionForm(r) {
   </form>`;
 }
 
+const TABS = [['vinarstvo', 'Vinárstvo a tím'], ['rozvoz', 'Odber a rozvoz'], ['sklad', 'Vína a import']];
+const slugify = (name) => name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'vino';
+const imports = {};
+
 async function settings(c, params) {
   const { wines, team, code, pickup, regions } = await D.settingsData(c.api, c.w.id);
   const w = c.w;
   const invite = params.get('pozvanka');
+  const tab = TABS.some((t) => t[0] === params.get('karta')) ? params.get('karta') : 'vinarstvo';
   const shopLink = `${c.BASE}#/v/${w.slug}`;
-  c.view.innerHTML = `
-    ${hero(c, 'Nastavenia')}
-    ${invite ? copyBox('Pozvánka do tímu', invite, mailto(params.get('email') || '', `Pozvánka do tímu ${w.name}`, `Ahoj,\n\npozývam ťa do správy vinárstva ${w.name}: ${invite}\n\nOdkaz otvor a prihlás sa týmto e-mailom.`)) : ''}
-    <h2>Odkazy pre zákazníkov</h2>
-    ${copyBox('Obchod vinárstva', shopLink, '')}
-    ${w.visibility === 'code' && code ? copyBox(`Pridanie s kódom ${code}`, M.joinLink(c.BASE, w.slug, code), '') : ''}
+  const links = `<h2>Odkazy pre zákazníkov</h2>
+    ${copyBox('Obchod vinárstva', shopLink, '', `Víno od nás (${w.name}) si objednáte tu:`)}
+    ${w.visibility === 'code' && code ? copyBox(`Pridanie s kódom ${code}`, M.joinLink(c.BASE, w.slug, code), '', `Pridajte sa k nám (${w.name}), kód vinárstva je ${code}:`) : ''}`;
+  const teamList = `<h2>Tím (Winery Staff)</h2>
+    ${team.map((m) => `<div class="box trow"><span><strong>${esc(m.name || m.email)}</strong><br><small>${esc(m.email)} · ${m.role}</small></span>
+      ${c.owner && !m.is_me ? `<button class="link" type="button" data-remove="${esc(m.user_id)}">Odobrať</button>` : ''}</div>`).join('')}`;
 
+  if (!c.owner) {
+    c.view.innerHTML = `${hero(c, 'Nastavenia')}
+      <div class="hint hint--gold">Nastavenia vinárstva, ceny vín, zľavy, otváracie hodiny a rozvoz mení owner. Vy vybavujete objednávky, sklad a odberateľov.</div>
+      ${links}${teamList}`;
+    return;
+  }
+
+  let body = '';
+  if (tab === 'vinarstvo') {
+    body = `${invite ? copyBox('Pozvánka do tímu', invite, mailto(params.get('email') || '', `Pozvánka do tímu ${w.name}`, `Ahoj,\n\npozývam ťa do správy vinárstva ${w.name}: ${invite}\n\nOdkaz otvor a prihlás sa týmto e-mailom.`), `Pozývam ťa do tímu vinárstva ${w.name}. Otvor odkaz a prihlás sa e-mailom, na ktorý je pozvánka:`) : ''}
     <h2>Vinárstvo</h2>
     <form id="ws" novalidate>
       ${field('name', 'Celý názov', w.name)}${field('short_name', 'Krátky názov', w.short_name)}
@@ -476,13 +514,21 @@ async function settings(c, params) {
       ${field('logo_path', 'Logo (odkaz na obrázok)', w.logo_path)}
       <div class="two">${field('color_main', 'Hlavná farba', w.color_main, { type: 'color' })}${field('color_accent', 'Doplnková farba', w.color_accent, { type: 'color' })}</div>
       ${select('visibility', 'Kto sa môže pridať', [['public', 'Ktokoľvek (verejné)'], ['code', 'S kódom vinárstva'], ['invite', 'Len na pozvánku']], w.visibility)}
-      ${field('join_code', 'Kód vinárstva', code || '', { extra: 'autocapitalize="characters"' })}
+      <div class="two">${field('join_code', 'Kód vinárstva', code || '', { extra: 'autocapitalize="characters"' })}${field('order_prefix', 'Predpona objednávok', w.order_prefix, { extra: 'maxlength="4" autocapitalize="characters"' })}</div>
       ${select('company_discount', 'Štandardná zľava pre firmy', M.DISCOUNTS.map((r) => [r, M.pct(r)]), Number(w.company_discount))}
-      <div class="two">${field('shipping', 'Kuriér (€)', euros(w.shipping), { extra: 'inputmode="decimal"' })}${field('free_from', 'Doprava zadarmo od (€)', euros(w.free_from), { extra: 'inputmode="decimal"' })}</div>
-      <div class="two">${field('cutoff_hour', 'Uzávierka rozvozu (hodina deň vopred)', w.cutoff_hour, { type: 'number', extra: 'min="0" max="23"' })}${field('order_prefix', 'Predpona objednávok', w.order_prefix, { extra: 'maxlength="4" autocapitalize="characters"' })}</div>
       <button class="btn btn--block" type="submit">Uložiť vinárstvo</button>
     </form>
-
+    ${links}${teamList}
+    <form id="tinv" class="box" novalidate><strong>Pozvať do tímu</strong>
+      ${field('email', 'E-mail', '', { type: 'email' })}${select('role', 'Rola', [['staff', 'Staff (objednávky, sklad, odberatelia)'], ['owner', 'Owner (aj nastavenia, ceny a zľavy)']], 'staff')}
+      <button class="btn btn--block" type="submit">Vytvoriť pozvánku</button></form>`;
+  } else if (tab === 'rozvoz') {
+    body = `<h2>Doprava</h2>
+    <form id="dl" class="box" novalidate>
+      <div class="two">${field('shipping', 'Kuriér (€)', euros(w.shipping), { extra: 'inputmode="decimal"' })}${field('free_from', 'Doprava zadarmo od (€)', euros(w.free_from), { extra: 'inputmode="decimal"' })}</div>
+      ${field('cutoff_hour', 'Uzávierka rozvozu (hodina deň vopred)', w.cutoff_hour, { type: 'number', extra: 'min="0" max="23"' })}
+      <button class="btn btn--block" type="submit">Uložiť dopravu</button>
+    </form>
     <h2>Osobný odber</h2>
     <form id="ph" class="box" novalidate>
       <p class="muted">Dni a hodiny, kedy si zákazníci môžu víno vyzdvihnúť. Zákazník si vyberie deň a hodinu.</p>
@@ -494,13 +540,12 @@ async function settings(c, params) {
       }).join('')}
       <button class="btn btn--block" type="submit">Uložiť otváracie hodiny</button>
     </form>
-
     <h2>Rozvoz po regiónoch</h2>
-    <p class="muted">Firmám priradíte región v Odberateľoch. Firma si potom vyberie deň a časové okno rozvozu.</p>
+    <p class="muted">Región = oblasť, kam firmám vozíte víno vlastným autom, s dňami a časovými oknami. Firme ho priradíte v Odberateľoch, potom si pri objednávke vyberie deň a okno. Firma bez regiónu má len osobný odber.</p>
     ${regions.map((r) => regionForm(r)).join('')}
-    ${regionForm(null)}
-
-    <h2>Vína</h2>
+    ${regionForm(null)}`;
+  } else {
+    body = `<h2>Vína</h2>
     ${wines.map((x) => `<form class="box wform" data-wine="${esc(x.id)}" novalidate>
       <div class="two">${field(`n-${x.id}`, 'Názov', x.name)}${field(`p-${x.id}`, 'Cena s DPH (€)', euros(x.price), { extra: 'inputmode="decimal"' })}</div>
       <div class="wform__row"><label><input type="checkbox" name="active" ${x.active ? 'checked' : ''}> v ponuke</label><button class="btn btn--ghost" type="submit">Uložiť</button></div>
@@ -510,29 +555,44 @@ async function settings(c, params) {
       <div class="two">${select('category', 'Druh', CATEGORY, 'biele')}${field('price', 'Cena s DPH (€)', '', { extra: 'inputmode="decimal"' })}</div>
       ${field('summary', 'Krátky popis', '')}${field('image', 'Fotka (odkaz)', '')}
       <button class="btn btn--block" type="submit">Pridať víno</button></form>
+    <h2 id="import">Import z Excelu</h2>
+    <div class="box imp">
+      <p>Nahrajte tabuľku <b>.xlsx</b> (Excel) alebo <b>.csv</b>. Prvý riadok sú názvy stĺpcov, každý ďalší riadok je jedno víno.
+        Víno s rovnakým názvom sa aktualizuje, nové sa pridá. Vína, ktoré v tabuľke nie sú, ostanú bez zmeny.</p>
+      <table class="rtab spec"><thead><tr><th>Stĺpec</th><th>Čo obsahuje</th><th>Príklad</th></tr></thead><tbody>
+        ${SH.COLUMNS.map(([k, what, req, ex]) => `<tr><td><code>${k}</code>${req ? ' <b class="req">povinné</b>' : ''}</td><td>${esc(what)}</td><td>${esc(ex)}</td></tr>`).join('')}
+      </tbody></table>
+      <p class="muted">Poradie stĺpcov nie je dôležité, názvy môžu byť aj s diakritikou (Názov, Cena, Pôvodná cena, Fotka…). Cena s desatinnou čiarkou alebo bodkou. Stĺpec „sklad“ zapíše inventúru.</p>
+      <div class="sharebox__row">
+        <button class="btn btn--ghost btn--sm" type="button" data-template>⬇️ Stiahnuť šablónu s aktuálnymi vínami</button>
+        <label class="btn btn--sm filebtn">📂 Vybrať súbor<input type="file" accept=".xlsx,.csv,text/csv" data-file></label>
+      </div>
+      <div id="imp-preview">${imports[c.slug] ? importPreview(imports[c.slug]) : ''}</div>
+    </div>
+    <p class="muted">Priame napojenie na databázu alebo e-shop (napr. WooCommerce) pripravujeme, zatiaľ platí import zo súboru.</p>`;
+  }
 
-    <h2>Tím (Winery Staff)</h2>
-    ${team.map((m) => `<div class="box trow"><span><strong>${esc(m.name || m.email)}</strong><br><small>${esc(m.email)} · ${m.role}</small></span>
-      ${c.owner && !m.is_me ? `<button class="link" type="button" data-remove="${esc(m.user_id)}">Odobrať</button>` : ''}</div>`).join('')}
-    ${c.owner ? `<form id="tinv" class="box" novalidate><strong>Pozvať do tímu</strong>
-      ${field('email', 'E-mail', '', { type: 'email' })}${select('role', 'Rola', [['staff', 'Staff (objednávky, sklad, odberatelia)'], ['owner', 'Owner (aj tím a nastavenia)']], 'staff')}
-      <button class="btn btn--block" type="submit">Vytvoriť pozvánku</button></form>` : '<p class="muted">Ďalších ľudí do tímu pozýva owner.</p>'}`;
+  c.view.innerHTML = `${hero(c, 'Nastavenia')}
+    <nav class="stabs" role="tablist">${TABS.map(([k, l]) => `<a role="tab" class="stab ${k === tab ? 'is-on' : ''}" aria-selected="${k === tab}" href="${c.base}/nastavenia?karta=${k}">${l}</a>`).join('')}</nav>
+    ${body}`;
 
-  document.getElementById('ws').onsubmit = async (e) => {
-    e.preventDefault();
-    const d = formData(e.target);
+  const on = (id, fn) => { const f = document.getElementById(id); if (f) f.onsubmit = async (e) => { e.preventDefault(); await fn(formData(e.target), e.target); }; };
+  on('ws', async (d) => {
     const patch = {
       name: d.name, short_name: d.short_name, about: d.about, address: d.address, city: d.city, phone: d.phone, email: d.email,
       logo_path: d.logo_path, color_main: d.color_main, color_accent: d.color_accent, visibility: d.visibility,
       join_code: String(d.join_code || '').trim().toUpperCase() || null, company_discount: Number(d.company_discount),
-      shipping: cents(d.shipping), free_from: cents(d.free_from), cutoff_hour: Number(d.cutoff_hour), order_prefix: String(d.order_prefix || '').toUpperCase(),
+      order_prefix: String(d.order_prefix || '').toUpperCase(),
     };
     if (patch.visibility === 'code' && !patch.join_code) { toast('Pri pridávaní s kódom zadajte kód'); return; }
-    try { await c.api.update('wineries', { id: `eq.${w.id}` }, patch); toast('Uložené'); c.route(); } catch (err) { toast(err.message); }
-  };
-  document.getElementById('ph').onsubmit = async (e) => {
-    e.preventDefault();
-    const d = formData(e.target);
+    try { await c.api.update('wineries', { id: `eq.${w.id}` }, patch); toast('Uložené'); c.refresh(); } catch (err) { toast(err.message); }
+  });
+  on('dl', async (d) => {
+    const hour = Number(d.cutoff_hour);
+    if (!(Number.isInteger(hour) && hour >= 0 && hour <= 23)) { toast('Uzávierka je hodina 0 – 23'); return; }
+    try { await c.api.update('wineries', { id: `eq.${w.id}` }, { shipping: cents(d.shipping), free_from: cents(d.free_from), cutoff_hour: hour }); toast('Doprava uložená'); c.refresh(); } catch (err) { toast(err.message); }
+  });
+  on('ph', async (d) => {
     const open = [0, 1, 2, 3, 4, 5, 6].filter((x) => d[`on-${x}`] === 'on');
     const bad = open.find((x) => !(d[`o-${x}`] && d[`c-${x}`] && d[`c-${x}`] > d[`o-${x}`]));
     if (bad !== undefined) { toast(`${DAY_NAMES[bad]}: koniec musí byť po začiatku`); return; }
@@ -541,9 +601,9 @@ async function settings(c, params) {
       const closed = [0, 1, 2, 3, 4, 5, 6].filter((x) => !open.includes(x));
       if (closed.length) await c.api.remove('pickup_hours', { winery_id: `eq.${w.id}`, weekday: `in.(${closed.join(',')})` });
       toast('Otváracie hodiny uložené');
-      c.route();
+      c.refresh();
     } catch (err) { toast(err.message); }
-  };
+  });
   for (const form of c.view.querySelectorAll('form.rform')) {
     form.onsubmit = async (e) => {
       e.preventDefault();
@@ -557,12 +617,9 @@ async function settings(c, params) {
       if (!windows.length) { toast('Zadajte aspoň jedno časové okno, napr. 8:00 – 12:00'); return; }
       try {
         if (rid) await c.api.update('delivery_regions', { id: `eq.${rid}` }, { name, days, windows });
-        else {
-          const code = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 34) || 'region';
-          await c.api.insert('delivery_regions', { winery_id: w.id, code: `${code}-${Date.now().toString(36).slice(-4)}`, name, days, windows, sort: regions.length });
-        }
+        else await c.api.insert('delivery_regions', { winery_id: w.id, code: `${slugify(name).slice(0, 34)}-${Date.now().toString(36).slice(-4)}`, name, days, windows, sort: regions.length });
         toast(rid ? 'Región uložený' : 'Región pridaný');
-        c.route();
+        c.refresh();
       } catch (err) { toast(err.message); }
     };
   }
@@ -577,35 +634,111 @@ async function settings(c, params) {
       } catch (err) { toast(err.message); }
     };
   }
-  document.getElementById('nwine').onsubmit = async (e) => {
-    e.preventDefault();
-    const d = formData(e.target);
+  on('nwine', async (d) => {
     const name = String(d.name || '').trim();
-    const slug = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
     if (!name || !(cents(d.price) > 0)) { toast('Zadajte názov a cenu'); return; }
     try {
-      await c.api.insert('wines', { winery_id: w.id, slug: `${slug}-${Date.now().toString(36).slice(-4)}`, name, category: d.category, price: cents(d.price), summary: d.summary || '', image: d.image || '', sort: wines.length });
+      await c.api.insert('wines', { winery_id: w.id, slug: `${slugify(name)}-${Date.now().toString(36).slice(-4)}`, name, category: d.category, price: cents(d.price), summary: d.summary || '', image: d.image || '', sort: wines.length });
       toast('Víno pridané');
-      c.route();
+      c.refresh();
     } catch (err) { toast(err.message); }
-  };
-  const tinv = document.getElementById('tinv');
-  if (tinv) tinv.onsubmit = async (e) => {
-    e.preventDefault();
-    const d = formData(e.target);
+  });
+  on('tinv', async (d) => {
     try {
       const token = await c.api.rpc('create_invitation', { p_kind: 'winery_admin', p_email: d.email, p_winery: w.id, p_org: null, p_role: d.role });
-      c.go(`${c.base}/nastavenia?pozvanka=${encodeURIComponent(M.inviteLink(c.BASE, token))}&email=${encodeURIComponent(d.email)}`);
+      c.go(`${c.base}/nastavenia?karta=vinarstvo&pozvanka=${encodeURIComponent(M.inviteLink(c.BASE, token))}&email=${encodeURIComponent(d.email)}`);
     } catch (err) { toast(err.message); }
+  });
+  c.view.onchange = async (e) => {
+    const input = e.target.closest('[data-file]');
+    if (!input?.files?.[0]) return;
+    const file = input.files[0];
+    const box = document.getElementById('imp-preview');
+    try {
+      const rows = await SH.readRows(await file.arrayBuffer(), file.name);
+      imports[c.slug] = { file: file.name, ...SH.rowsToWines(rows, wines) };
+    } catch (err) { imports[c.slug] = { file: file.name, items: [], errors: [err.message], columns: [] }; }
+    input.value = '';
+    if (box) box.innerHTML = importPreview(imports[c.slug]);
   };
   c.view.onclick = async (e) => {
+    if (e.target.closest('[data-template]')) {
+      const blob = new Blob([SH.templateCsv(wines)], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `vina-${w.slug}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      return;
+    }
+    if (e.target.closest('[data-imp-cancel]')) { delete imports[c.slug]; document.getElementById('imp-preview').innerHTML = ''; return; }
+    const go = e.target.closest('[data-imp-go]');
+    if (go && imports[c.slug]) {
+      go.disabled = true;
+      try {
+        const n = await runImport(c, imports[c.slug], wines.length);
+        delete imports[c.slug];
+        toast(`Import hotový: ${n.added} nových, ${n.updated} upravených${n.counted ? `, ${n.counted} inventúr` : ''}`);
+        c.refresh();
+      } catch (err) { toast(err.message); go.disabled = false; }
+      return;
+    }
     const del = e.target.closest('[data-delregion]');
     if (del) {
-      try { await c.api.remove('delivery_regions', { id: `eq.${del.dataset.delregion}` }); toast('Región odstránený'); c.route(); } catch (err) { toast(err.message); }
+      try { await c.api.remove('delivery_regions', { id: `eq.${del.dataset.delregion}` }); toast('Región odstránený'); c.refresh(); } catch (err) { toast(err.message); }
       return;
     }
     const r = e.target.closest('[data-remove]');
     if (!r) return;
-    try { await c.api.remove('winery_members', { winery_id: `eq.${w.id}`, user_id: `eq.${r.dataset.remove}` }); toast('Odobraté z tímu'); c.route(); } catch (err) { toast(err.message); }
+    try { await c.api.remove('winery_members', { winery_id: `eq.${w.id}`, user_id: `eq.${r.dataset.remove}` }); toast('Odobraté z tímu'); c.refresh(); } catch (err) { toast(err.message); }
   };
+}
+
+function importPreview(p) {
+  const added = p.items.filter((x) => !x.existingId).length;
+  const updated = p.items.length - added;
+  const cat = Object.fromEntries(CATEGORY);
+  return `<div class="imp__sum"><strong>${esc(p.file)}</strong>
+      <span>${p.items.length ? `${added} nových · ${updated} na úpravu` : 'nič na import'}${p.errors.length ? ` · <b class="rwarn">${p.errors.length} ${p.errors.length === 1 ? 'chyba' : p.errors.length < 5 ? 'chyby' : 'chýb'}</b>` : ''}</span></div>
+    ${p.errors.length ? `<ul class="imp__err">${p.errors.slice(0, 12).map((x) => `<li>${esc(x)}</li>`).join('')}${p.errors.length > 12 ? `<li>… a ďalšie ${p.errors.length - 12}</li>` : ''}</ul>` : ''}
+    ${p.items.length ? `<table class="rtab"><thead><tr><th></th><th>Víno</th><th>Druh</th><th>Cena</th><th>Sklad</th></tr></thead><tbody>
+      ${p.items.slice(0, 40).map((x) => `<tr><td>${x.existingId ? '✎' : '＋'}</td><td>${esc(x.name)}${x.active === false ? ' <small class="muted">(mimo ponuky)</small>' : ''}</td><td>${x.category ? cat[x.category] : '–'}</td><td>${euros(x.price)}</td><td>${x.stock ?? '–'}</td></tr>`).join('')}
+    </tbody></table>${p.items.length > 40 ? `<p class="muted">… a ďalších ${p.items.length - 40}</p>` : ''}
+    <p class="muted">${p.errors.length ? 'Riadky s chybou sa preskočia. ' : ''}＋ nové víno, ✎ úprava existujúceho.</p>
+    <div class="two"><button class="btn btn--ghost" type="button" data-imp-cancel>Zrušiť</button><button class="btn" type="button" data-imp-go>Importovať ${p.items.length} ${p.items.length === 1 ? 'víno' : p.items.length < 5 ? 'vína' : 'vín'}</button></div>` : ''}`;
+}
+
+/** Zapíše vína z importu: úprava existujúcich, pridanie nových, inventúra pri stĺpci „sklad“. */
+async function runImport(c, p, sortFrom) {
+  const has = new Set(p.columns);
+  const fields = (x) => ({
+    name: x.name, price: x.price,
+    ...(has.has('povodna_cena') ? { regular_price: x.regular } : {}),
+    ...(has.has('druh') && x.category ? { category: x.category } : {}),
+    ...(has.has('popis') ? { summary: x.summary || '' } : {}),
+    ...(has.has('foto') ? { image: x.image || '' } : {}),
+    ...(x.active !== null ? { active: x.active } : {}),
+  });
+  const slugs = new Map();
+  let added = 0;
+  let updated = 0;
+  for (const x of p.items) {
+    if (x.existingId) { await c.api.update('wines', { id: `eq.${x.existingId}` }, fields(x)); updated++; continue; }
+    const slug = `${slugify(x.name)}-${Math.random().toString(36).slice(2, 6)}`;
+    await c.api.insert('wines', { winery_id: c.w.id, slug, category: 'biele', summary: '', image: '', sort: sortFrom + added, ...fields(x) });
+    slugs.set(x, slug);
+    added++;
+  }
+  const counts = p.items.filter((x) => x.stock !== null);
+  if (counts.length) {
+    const fresh = slugs.size ? await c.api.select('wines', { winery_id: `eq.${c.w.id}`, select: 'id,slug' }) : [];
+    const bySlug = new Map(fresh.map((r) => [r.slug, r.id]));
+    for (const x of counts) {
+      const id = x.existingId || bySlug.get(slugs.get(x));
+      if (id) await c.api.rpc('record_stock', { p_wine: id, p_kind: 'count', p_qty: x.stock, p_note: 'import z tabuľky' });
+    }
+  }
+  return { added, updated, counted: counts.length };
 }
