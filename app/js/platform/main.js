@@ -672,9 +672,13 @@ function parseHash() {
 let routing = 0;
 /** Prekreslí obrazovku po akcii bez skoku na začiatok stránky. */
 export const refresh = () => route({ keepScroll: true });
+// Prepínače v rámci obrazovky (obdobie, segment, filter) označené data-keep menia adresu, ale neskáču hore.
+let keepNext = false;
+document.addEventListener?.('click', (e) => { if (e.target?.closest?.('a[data-keep]')) keepNext = true; }, true);
 export async function route(opts) {
   const ticket = ++routing;
-  const keepScroll = Boolean(opts?.keepScroll);
+  const keepScroll = Boolean(opts?.keepScroll) || keepNext;
+  keepNext = false;
   const y = window.scrollY || 0;
   const { parts, params } = parseHash();
   const [page, a, b] = parts;

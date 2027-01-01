@@ -72,7 +72,7 @@ async function inbox(c, params) {
         <div><strong>${count((o) => o.status === 'ready')}</strong><small>pripravené</small></div>
         <div><strong>${count((o) => isOpen(o) && o.fulfilment.date === today)}</strong><small>na dnes</small></div>
       </div></section>
-    <div class="chips">${FILTERS.map(([k, l, t]) => `<a class="chip ${k === f ? 'is-on' : ''}" href="${c.base}?filter=${k}">${l} ${count(t) ? `<b>${count(t)}</b>` : ''}</a>`).join('')}</div>
+    <div class="chips">${FILTERS.map(([k, l, t]) => `<a class="chip ${k === f ? 'is-on' : ''}" data-keep href="${c.base}?filter=${k}">${l} ${count(t) ? `<b>${count(t)}</b>` : ''}</a>`).join('')}</div>
     ${f === 'rozvoz' ? `<a class="btn btn--block route-cta" href="${c.base}/rozvoz">🗺️ Naplánovať rozvoz${count(onRoad) ? ` · ${count(onRoad)} obj.` : ''}</a>` : ''}
     ${list.length ? list.map((o) => {
       const picked = o.lines.filter((l) => o.picked[l.id]).length;
@@ -437,7 +437,7 @@ async function overview(c, params) {
   c.view.innerHTML = `
     <section class="ahero">${hero(c, 'Prehľad')}
       <p class="report-only">${esc(c.w.name)} · ${esc(period.label)} (${formatDay(period.from)} – ${formatDay(period.to)}) · vytvorené ${new Date().toLocaleDateString('sk-SK')}</p></section>
-    <div class="chips no-print">${R.PERIODS.map(([k, l]) => `<a class="chip ${k === period.key ? 'is-on' : ''}" href="${link({ obdobie: k })}">${l}</a>`).join('')}</div>
+    <div class="chips no-print">${R.PERIODS.map(([k, l]) => `<a class="chip ${k === period.key ? 'is-on' : ''}" data-keep href="${link({ obdobie: k })}">${l}</a>`).join('')}</div>
     <p class="muted">${esc(period.label)}: ${formatDay(period.from)} – ${formatDay(period.to)}</p>
     <div class="kpis kpis--3">${kpi('Spolu', t.all, ` · ${t.all.bottles} fl.`)}${kpi('Súkromné osoby', t.p, ` · ${share(t.p.gross)} %`)}${kpi('Firmy', t.c, ` · ${share(t.c.gross)} %`)}</div>
     <h2>${v.byMonth ? 'Po mesiacoch' : 'Po dňoch'}</h2>
@@ -445,7 +445,7 @@ async function overview(c, params) {
       ${v.series.map((r) => `<div class="drow ${r.orders ? '' : 'is-zero'}"><span class="cap">${when(r.key)}</span><span>${r.orders}</span><span>${r.bottles}</span>
         <span><b>${r.orders ? formatPrice(r.gross) : '–'}</b><i class="dbar" style="width:${Math.round((r.gross / max) * 100)}%"></i></span></div>`).join('')}</div>
     <h2>Najpredávanejšie vína</h2>
-    <div class="chips no-print">${R.SEGMENTS.map(([k, l]) => `<a class="chip ${k === v.segment ? 'is-on' : ''}" href="${link({ segment: k })}">${l}</a>`).join('')}</div>
+    <div class="chips no-print">${R.SEGMENTS.map(([k, l]) => `<a class="chip ${k === v.segment ? 'is-on' : ''}" data-keep href="${link({ segment: k })}">${l}</a>`).join('')}</div>
     <p class="muted">Poradie podľa fliaš: ${esc(segName.toLowerCase())}. Osoby = objednávky bez firmy, firmy = objednávky na IČO.</p>
     ${v.months.length > 1 ? `<h3>Celé obdobie</h3>${wineTable(v.overall)}` : ''}
     ${v.months.map((m) => `<h3 class="cap">${esc(m.label)}</h3>${wineTable(m.wines)}`).join('') || '<p class="muted">V tomto období zatiaľ žiadny predaj.</p>'}
